@@ -13,8 +13,9 @@ class Project:
         self._graph = None
         self._project_node = None
 
-    def link_up(self, codemodel):
-        self._codemodel = codemodel
+    def link_up(self, codemodel_config):
+        #self._codemodel = codemodel
+        self.directories = codemodel_config.directories
 
     def __getattr__(self, attr_name):
         return self._project_codemodel[attr_name]
@@ -39,7 +40,7 @@ class Project:
         #pr_name = self.name()
         dir_sources = []
         for i in self.directoryIndexes:
-            dir_sources.append(self._codemodel["directories"][i]["source"])
+            dir_sources.append(self.directories[i].source)
 
         pr_graph = pydot.Cluster(
             # f"cluster_{pr_name}",
@@ -79,8 +80,9 @@ class Directory:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
-    def link_up(self, codemodel):
-        self._codemodel = codemodel
+    def link_up(self, codemodel_config):
+        #self._codemodel = codemodel
+        pass
 
     def __getattr__(self, attr_name):
         return self._directory_codemodel[attr_name]
@@ -121,16 +123,21 @@ class Target:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
-    def link_up(self, codemodel):
-        self._codemodel = codemodel
-        self.project = codemodel["projects"][self.projectIndex]
-        self.directory = codemodel["directories"][self.directoryIndex]
+    def link_up(self, codemodel_config):
+        #self._codemodel = codemodel
+        #self.project = codemodel["projects"][self.projectIndex]
+        #self.directory = codemodel["directories"][self.directoryIndex]
+        # substitute the json with real Project and Directory references
+        self.project = codemodel_config.projects[self.projectIndex]
+        self.directory = codemodel_config.directories[self.directoryIndex]
+        self.targets = codemodel_config.targets
+
         self._label = self.name
         self._graph = None
         self._marker = None
         self._usage_count = 0
         self._dep_markers = []
-        
+
         # inverse dependency direction
         self.dependant_targets = set()
         self.dependency_targets = set()
@@ -191,8 +198,8 @@ class Target:
     def dependency_indexes(self):
         inds = []
         dep_ids = self.dependency_ids()
-        for i, t_model in enumerate(self._codemodel["targets"]):
-            if t_model["id"] in dep_ids:
+        for i, t_model in enumerate(self.targets):
+            if t_model.id in dep_ids:
                 inds.append(i)
         return inds
 
@@ -203,13 +210,11 @@ class Target:
         self.dependency_targets.add(target)
 
     def project_name(self):
-        prj_ind = self.projectIndex
-        prj_name = self._codemodel["projects"][prj_ind]["name"]
+        prj_name = self.project.name
         return prj_name
 
     def directory_name(self):
-        ind = self.directoryIndex
-        return self._codemodel["directories"][ind]["source"]
+        return self.directory.source
 
     def __getattr__(self, attr_name):
         res = self._target_codemodel.get(attr_name)
@@ -269,10 +274,11 @@ class Target:
         extra_info.append(f"len(depends)={len(self.dependency_ids())}")
         dep_defs = []
         for dep_ind in self.dependency_indexes():
-            dep_model = self._codemodel["targets"][dep_ind]
-            dep_proj_ind = dep_model["projectIndex"]
-            dep_proj_name = self._codemodel["projects"][dep_proj_ind]["name"]
-            dep_defs.append(f"{dep_proj_name}: {dep_model["name"]}")
+            dep_model = self.targets[dep_ind]
+            #dep_proj_ind = dep_model["projectIndex"]
+            #dep_proj_name = self._codemodel["projects"][dep_proj_ind]["name"]
+            dep_proj_name = dep_model.project.name
+            dep_defs.append(f"{dep_proj_name}: {dep_model.name}")
         extra_info.append("\n".join(["deps:"] + sorted(dep_defs)))
 
         installs = self.target_install_paths()
@@ -302,6 +308,7 @@ class CodemodelConfig:
         self.projects = [Project(pr) for pr in cfg["projects"]]
         self.directories = [Directory(dmodel, codemodel_dir) for dmodel in cfg["directories"]]
         self.targets = [Target(tmodel, codemodel_dir) for tmodel in cfg["targets"]]
+        self.config = cfg
 
         self.name = cfg["name"]
 
@@ -313,20 +320,22 @@ class CodemodelConfig:
         )
 
         for project in self.projects:
-            project.link_up(codemodel=cfg)
+            project.link_up(self)
 
         for directory in self.directories:
-            directory.link_up(codemodel=cfg)
+            directory.link_up(self)
 
         for target in self.targets:
-            target.link_up(codemodel=cfg)
+            target.link_up(self)
 
         # collect target-target dependencies
         self.dependencies = []
         for target in self.targets:
-            project = self.projects[target.projectIndex]
-            directory = self.directories[target.directoryIndex]
-            directory.reg_target(target)
+            #project = self.projects[target.projectIndex]
+            #directory = self.directories[target.directoryIndex]
+            #directory.reg_target(target)
+            project = target.project
+            directory = target.directory
 
             full_project_dependencies = set()
             for dep_ind in target.dependency_indexes():
