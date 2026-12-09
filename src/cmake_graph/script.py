@@ -192,9 +192,9 @@ def find_cluster(targets, except_deps=set(), usage_threshold=0):
     if not all_dependants:
         return cluster
 
-    most_dependant = max(all_dependants, key=lambda trg: len(trg.dependency_targets))
-    logging.info(f"{str(most_dependant)=} {len(most_dependant.dependency_targets)=}")
-    within_targets = set.intersection(most_dependant.dependency_targets, targets)
+    most_dependant = max(all_dependants, key=lambda trg: len(trg.dependencies))
+    logging.info(f"{str(most_dependant)=} {len(most_dependant.dependencies)=}")
+    within_targets = set.intersection(most_dependant.dependencies, targets)
     flat_cluster = DepCluster(within_targets, except_deps, usage_threshold)
 
     if flat_cluster.score() > cluster.score():

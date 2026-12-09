@@ -129,17 +129,22 @@ class Target:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
+        # the target depends on these
+        self.dependencies = set()
+        # inverse dependency direction
+        self.dependant_targets = set()
+
     def link_up(self, codemodel_config):
         self.project = codemodel_config.projects[self.projectIndex]
         self.directory = codemodel_config.directories[self.directoryIndex]
         self.targets = codemodel_config.targets
 
-        self.dependencies = set()
         for dep in self._json.get("dependencies", []):
             dep_id = dep["id"]
             for trg in codemodel_config.targets:
                 if trg.id == dep_id:
                     self.dependencies.add(trg)
+                    trg._reg_dependant(self)
 
         self._label = self.name
         self._graph = None
@@ -147,9 +152,17 @@ class Target:
         self._usage_count = 0
         self._dep_markers = []
 
-        # inverse dependency direction
-        self.dependant_targets = set()
-        self.dependency_targets = set()
+    def _reg_dependant(self, target):
+        self.dependant_targets.add(target)
+
+    def __getattr__(self, attr_name):
+        res = self._target_codemodel.get(attr_name)
+        if res is None:
+            res = self._json.get(attr_name)
+        if res is None:
+            msg = f"'{attr_name}' not in Target codemodel entry or json file"
+            raise KeyError(msg)
+        return res
 
     def __str__(self):
         return self.name
@@ -197,27 +210,12 @@ class Target:
     def cmake_lists(self):
         return self._json["backtraceGraph"]["files"]
 
-    def reg_dependant(self, target):
-        self.dependant_targets.add(target)
-
-    def reg_dependency(self, target):
-        self.dependency_targets.add(target)
-
     def project_name(self):
         prj_name = self.project.name
         return prj_name
 
     def directory_name(self):
         return self.directory.source
-
-    def __getattr__(self, attr_name):
-        res = self._target_codemodel.get(attr_name)
-        if res is None:
-            res = self._json.get(attr_name)
-        if res is None:
-            msg = f"'{attr_name}' not in Target codemodel entry or json file"
-            raise KeyError(msg)
-        return res
 
     def target_install_paths(self):
         install = self._json.get("install")
@@ -368,10 +366,6 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
                 full_dep=(perproject and full_dep),
             )
             dependencies.append(dep)
-
-            # inverse dependence direction:
-            dep_target.reg_dependant(target)
-            target.reg_dependency(dep_target)
 
             logging.debug(
                 f"Added node dep: {target.name} {dep_name}"
