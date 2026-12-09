@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import Codemodel, Dependence
+from cmake_graph.codemodel import CodemodelConfig, Dependence
 
 logging.basicConfig(level=logging.INFO)
 
@@ -245,7 +245,7 @@ def cmake_build_config_graph(
     rankdir="LR",
     cluster_dirs=False
 ):
-    codemodel = Codemodel(reply_dir, cfg, perproject)
+    codemodel = CodemodelConfig(reply_dir, cfg, perproject)
 
     root_graph = codemodel.root_graph
     root_graph.set_layout(layout)

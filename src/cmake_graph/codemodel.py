@@ -8,11 +8,13 @@ Dependence = namedtuple("Dependence", "source to graph full_dep")
 
 
 class Project:
-    def __init__(self, project_codemodel, codemodel):
+    def __init__(self, project_codemodel):
         self._project_codemodel = project_codemodel
-        self._codemodel = codemodel
         self._graph = None
         self._project_node = None
+
+    def link_up(self, codemodel):
+        self._codemodel = codemodel
 
     def __getattr__(self, attr_name):
         return self._project_codemodel[attr_name]
@@ -67,9 +69,8 @@ class Project:
 
 
 class Directory:
-    def __init__(self, directory_codemodel, codemodel, reply_dir):
+    def __init__(self, directory_codemodel, reply_dir):
         self._directory_codemodel = directory_codemodel
-        self._codemodel = codemodel
         self._graph = None
         self.targets = set()
 
@@ -77,6 +78,9 @@ class Directory:
         assert isfile(json_fpath)
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
+
+    def link_up(self, codemodel):
+        self._codemodel = codemodel
 
     def __getattr__(self, attr_name):
         return self._directory_codemodel[attr_name]
@@ -107,13 +111,17 @@ class Directory:
 
 
 class Target:
-    def __init__(self, target_codemodel, codemodel, reply_dir, full_codemodel):
+    def __init__(self, target_codemodel, reply_dir):
+        # codemodel info
+        self._target_codemodel = target_codemodel
+
+        # payload json
         json_fpath = join(reply_dir, target_codemodel["jsonFile"])
         assert isfile(json_fpath)
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
-        self._target_codemodel = target_codemodel
+    def link_up(self, codemodel):
         self._codemodel = codemodel
         self.project = codemodel["projects"][self.projectIndex]
         self.directory = codemodel["directories"][self.directoryIndex]
@@ -289,8 +297,12 @@ class Target:
         return self._graph
 
 
-class Codemodel:
+class CodemodelConfig:
     def __init__(self, codemodel_dir, cfg, perproject=True):
+        self.projects = [Project(pr) for pr in cfg["projects"]]
+        self.directories = [Directory(dmodel, codemodel_dir) for dmodel in cfg["directories"]]
+        self.targets = [Target(tmodel, codemodel_dir) for tmodel in cfg["targets"]]
+
         self.name = cfg["name"]
 
         self.root_graph = pydot.Dot(
@@ -300,24 +312,14 @@ class Codemodel:
             compound=True,
         )
 
-        self.projects = []
-        for pr in cfg["projects"]:
-            self.projects.append(Project(pr, cfg))
+        for project in self.projects:
+            project.link_up(codemodel=cfg)
 
-        self.directories = []
-        for dir_model in cfg["directories"]:
-            directory = Directory(dir_model, cfg, codemodel_dir)
-            self.directories.append(directory)
+        for directory in self.directories:
+            directory.link_up(codemodel=cfg)
 
-        self.targets = []
-        for t_model in cfg["targets"]:
-            target = Target(
-                target_codemodel=t_model,
-                codemodel=cfg,
-                reply_dir=codemodel_dir,
-                full_codemodel=self
-            )
-            self.targets.append(target)
+        for target in self.targets:
+            target.link_up(codemodel=cfg)
 
         # collect target-target dependencies
         self.dependencies = []
