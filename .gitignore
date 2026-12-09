@@ -3,4 +3,5 @@ dist/
 *.egg-info
 *.svg
 tryouts/
+temp/
 .DS_Store
