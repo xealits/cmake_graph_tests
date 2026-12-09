@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import CodemodelConfig, Dependence
+from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_dependence_graph
 
 logging.basicConfig(level=logging.INFO)
 
@@ -137,7 +137,7 @@ class DepCluster:
             self.dependants = with_dep.dependants
             self.targets = with_dep.targets
 
-    def contains(self, dep_link: Dependence):
+    def contains(self, dep_link: DependenceEdge):
         return dep_link.source in self.dependants and dep_link.to in self.targets
 
     def get_graph(self):
@@ -245,7 +245,7 @@ def cmake_build_config_graph(
     rankdir="LR",
     cluster_dirs=False
 ):
-    codemodel = CodemodelConfig(reply_dir, cfg, perproject)
+    codemodel = CodemodelConfig(reply_dir, cfg)
 
     root_graph = codemodel.root_graph
     root_graph.set_layout(layout)
@@ -298,7 +298,7 @@ def cmake_build_config_graph(
         tgraph.set_shape(node_shapes[t_type])
 
     dependencies = []
-    for dep in codemodel.dependencies:
+    for dep in make_dependence_graph(codemodel, perproject):
         if skip_names and re.match(skip_names, dep.to.name):
             continue
         if skip_names and re.match(skip_names, dep.source.name):
