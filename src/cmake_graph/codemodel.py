@@ -14,24 +14,15 @@ class Project:
         self._graph = None
         self._project_node = None
 
-    def name(self):
-        return self._project_codemodel["name"]
+    def __getattr__(self, attr_name):
+        return self._project_codemodel[attr_name]
 
-    def parent_index(self):
-        return self._project_codemodel.get("parentIndex")
-
-    def subproj_indexes(self):
-        return self._project_codemodel["childIndexes"]
-
-    def target_indexes(self):
-        return self._project_codemodel["targetIndexes"]
-
-    def directory_indexes(self):
-        return self._project_codemodel["directoryIndexes"]
+    def is_root(self):
+        return self._project_codemodel.get("parentIndex") is None
 
     def full_dependence(self, target):
         deps = target.dependency_indexes()
-        return all(ind in deps for ind in self.target_indexes())
+        return all(ind in deps for ind in self.targetIndexes)
 
     def get_project_node(self):
         if self._graph is None:
@@ -43,15 +34,15 @@ class Project:
         if self._graph is not None:
             return self._graph
 
-        pr_name = self.name()
+        #pr_name = self.name()
         dir_sources = []
-        for i in self.directory_indexes():
+        for i in self.directoryIndexes:
             dir_sources.append(self._codemodel["directories"][i]["source"])
 
         pr_graph = pydot.Cluster(
             # f"cluster_{pr_name}",
-            pr_name,
-            label=pr_name,
+            self.name,
+            label=self.name,
             tooltip="\n".join(dir_sources),
             bgcolor=bgcolor,
             layout=layout,
@@ -64,7 +55,7 @@ class Project:
         # like when all targets of the project are used
         project_node = pydot.Node(
             f"PROJNODE_{pr_graph.get_name()}",
-            label=self.name(),
+            label=self.name,
             shape="point",
             style="invis",
         )
@@ -87,33 +78,23 @@ class Directory:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
-    def source(self):
-        return self._directory_codemodel["source"]
-
-    def subdir_indexes(self):
-        return self._directory_codemodel["childIndexes"]
-
-    def target_indexes(self):
-        return self._directory_codemodel["targetIndexes"]
+    def __getattr__(self, attr_name):
+        return self._directory_codemodel[attr_name]
 
     def reg_target(self, target):
         self.targets.add(target)
 
-    def project_index(self):
-        return self._directory_codemodel["projectIndex"]
-
     def full_dependence(self, target):
         deps = target.dependency_indexes()
-        return all(ind in deps for ind in self.target_indexes())
+        return all(ind in deps for ind in self.targetIndexes)
 
     def get_graph(self, layout="dot"):
         if self._graph is not None:
             return self._graph
 
-        dir_source = self.source()
         dir_graph = pydot.Cluster(
-            dir_source,
-            label=f"📁 {dir_source}",
+            self.source,
+            label=f"📁 {self.source}",
             labeljust="l",
             layout=layout,
             style="dotted",
@@ -134,9 +115,9 @@ class Target:
 
         self._target_codemodel = target_codemodel
         self._codemodel = codemodel
-        self.project = codemodel["projects"][self.project_index()]
-        self.directory = codemodel["directories"][self.directory_index()]
-        self._label = self.target_name()
+        self.project = codemodel["projects"][self.projectIndex]
+        self.directory = codemodel["directories"][self.directoryIndex]
+        self._label = self.name
         self._graph = None
         self._marker = None
         self._usage_count = 0
@@ -147,7 +128,7 @@ class Target:
         self.dependency_targets = set()
 
     def __str__(self):
-        return self.target_name()
+        return self.name
 
     def set_label(self, label):
         self._label = label
@@ -173,9 +154,6 @@ class Target:
 
     def get_marker(self):
         return self._marker
-
-    def type(self):
-        return self._json["type"]
 
     def sources(self):
         return [src["path"] for src in self._json.get("sources", [])]
@@ -216,26 +194,23 @@ class Target:
     def reg_dependency(self, target):
         self.dependency_targets.add(target)
 
-    def target_id(self):
-        return self._json["id"]
-
-    def target_name(self):
-        return self._json["name"]
-
-    def project_index(self):
-        return self._target_codemodel["projectIndex"]
-
     def project_name(self):
-        prj_ind = self._target_codemodel["projectIndex"]
+        prj_ind = self.projectIndex
         prj_name = self._codemodel["projects"][prj_ind]["name"]
         return prj_name
 
-    def directory_index(self):
-        return self._target_codemodel["directoryIndex"]
-
     def directory_name(self):
-        ind = self.directory_index()
+        ind = self.directoryIndex
         return self._codemodel["directories"][ind]["source"]
+
+    def __getattr__(self, attr_name):
+        res = self._target_codemodel.get(attr_name)
+        if res is None:
+            res = self._json.get(attr_name)
+        if res is None:
+            msg = f"'{attr_name}' not in Target codemodel entry or json file"
+            raise KeyError(msg)
+        return res
 
     def target_install_paths(self):
         install = self._json.get("install")
@@ -270,8 +245,8 @@ class Target:
         if self._graph is not None:
             return self._graph
 
-        t_name = self.target_name()
-        t_type = self.type()
+        t_name = self.name
+        t_type = self.type
 
         # create the node and dependencies
         extra_info = []
@@ -347,8 +322,8 @@ class Codemodel:
         # collect target-target dependencies
         self.dependencies = []
         for target in self.targets:
-            project = self.projects[target.project_index()]
-            directory = self.directories[target.directory_index()]
+            project = self.projects[target.projectIndex]
+            directory = self.directories[target.directoryIndex]
             directory.reg_target(target)
 
             full_project_dependencies = set()
@@ -357,29 +332,29 @@ class Codemodel:
                 # then depend on the whole project
                 # - add lhead=cluester name
                 dep_target = self.targets[dep_ind]
-                dep_proj = self.projects[dep_target.project_index()]
+                dep_proj = self.projects[dep_target.projectIndex]
                 dep_proj_id = dep_proj.get_graph().get_name()
 
-                full_dep = dep_proj.full_dependence(target) and len(dep_proj.target_indexes()) > 1
+                full_dep = dep_proj.full_dependence(target) and len(dep_proj.targetIndexes) > 1
 
                 edge_style = (
                     "invis" if dep_proj_id in full_project_dependencies else "dashed"
                 )
                 logging.debug(
-                    f"check full deps: {target.target_name()} {dep_proj_id} in {full_project_dependencies}"
+                    f"check full deps: {target.name} {dep_proj_id} in {full_project_dependencies}"
                 )
 
-                dep_name = dep_target.target_name()
+                dep_name = dep_target.name
                 if (
                     perproject
                     and full_dep
-                    and target.project_index() != dep_target.project_index()
+                    and target.projectIndex != dep_target.projectIndex
                 ):
                     dep_name = dep_proj.get_project_node().get_name()
                     # dep_proj_name = dep_proj.get_project_node().get_label()
                     # edge_tooltip = f"all targets from\n{dep_proj_name}"
 
-                if target.project_index() == dep_target.project_index():
+                if target.projectIndex == dep_target.projectIndex:
                     # project.get_graph().add_edge(dep_edge)
                     graph_for_edge = project.get_graph()
                 else:
@@ -399,7 +374,7 @@ class Codemodel:
                 target.reg_dependency(dep_target)
 
                 logging.debug(
-                    f"Added node dep: {target.target_name()} {dep_name} : {target.dependency_indexes()} - {dep_proj.target_indexes()}"
+                    f"Added node dep: {target.name} {dep_name} : {target.dependency_indexes()} - {dep_proj.targetIndexes}"
                 )
 
         pass

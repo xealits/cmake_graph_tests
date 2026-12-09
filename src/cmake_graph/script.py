@@ -149,7 +149,7 @@ class DepCluster:
         for target in self.targets:
             proj_name = target.project_name()
             t_marker = target.get_marker()
-            t_name = target.target_name()
+            t_name = target.name
             t_dir = target.directory_name()
             assert t_marker is not None
             addr_str = f"{target_i:2} {proj_name} {t_dir}: {t_name} {t_marker}"
@@ -157,7 +157,7 @@ class DepCluster:
             target_addrs.append(addr_str)
 
         tooltip = "users:\n"
-        tooltip += "\n".join(str(trg.target_name()) for trg in self.dependants)
+        tooltip += "\n".join(str(trg.name) for trg in self.dependants)
 
         tooltip += "\ntargets:\n"
         tooltip += "\n".join(target_addrs)
@@ -255,17 +255,17 @@ def cmake_build_config_graph(
     projects = codemodel.projects
 
     for proj in projects:
-        parent_index = proj.parent_index()
-        if parent_index is None:
+        #parent_index = proj.parent_index()
+        if proj.is_root():
             root_project_cluster = proj.get_graph()
             root_graph.add_subgraph(proj.get_graph())
         else:
-            projects[parent_index].get_graph().add_subgraph(proj.get_graph())
+            projects[proj.parentIndex].get_graph().add_subgraph(proj.get_graph())
 
     directories = codemodel.directories
     for directory in directories:
         dgraph = directory.get_graph()
-        projects[directory.project_index()].get_graph().add_subgraph(
+        projects[directory.projectIndex].get_graph().add_subgraph(
             dgraph
         )
         dgraph.set_bgcolor(GRAPHVIZ_COLOR_FOR_DIRECTORY)
@@ -276,8 +276,8 @@ def cmake_build_config_graph(
     # targets = []
     targets = codemodel.targets
     for trg in codemodel.targets:
-        t_name = trg.target_name()
-        t_type = trg.type()
+        t_name = trg.name
+        t_type = trg.type
 
         if skip_types and re.match(skip_types, t_type):
             continue
@@ -292,17 +292,17 @@ def cmake_build_config_graph(
 
         # targets.append(trg)
 
-        directory = directories[trg.directory_index()]
+        directory = directories[trg.directoryIndex]
         tgraph = trg.get_graph()
         directory.get_graph().add_node(tgraph)
         tgraph.set_shape(node_shapes[t_type])
 
     dependencies = []
     for dep in codemodel.dependencies:
-        if skip_names and re.match(skip_names, dep.to.target_name()):
+        if skip_names and re.match(skip_names, dep.to.name):
             continue
-        if skip_names and re.match(skip_names, dep.source.target_name()):
-            if "rocksdb_check" in dep.source.target_name():
+        if skip_names and re.match(skip_names, dep.source.name):
+            if "rocksdb_check" in dep.source.name:
                 print("skipping rocksdb_check target in deps")
                 # TODO: how come it is in dependencies, but there is no such target?
                 # the root node targets are missing?
@@ -349,7 +349,7 @@ def cmake_build_config_graph(
     #if all_clusters and max_cluster.score() > frequent_deps_threshold ** 2:
     for max_cluster in all_clusters:
         # create an extra node
-        set_target_names = "\n".join(t.target_name() for t in max_cluster.targets)
+        set_target_names = "\n".join(t.name for t in max_cluster.targets)
         logging.info(f"creating a target set node for:\n{set_target_names}")
 
         # let's just add it to the top graph
@@ -403,7 +403,7 @@ def cmake_build_config_graph(
     already_covered_full_proj_deps = set()
     graphed_used_set_edges = set()
     for source, to, edge_graph, full_dep in dependencies:
-        same_dir = source.directory_index() == to.directory_index()
+        same_dir = source.directoryIndex == to.directoryIndex
 
         #if "CMakeLib" in source.target_name():
         #    print(f"{source.target_name()}")
@@ -421,8 +421,8 @@ def cmake_build_config_graph(
         # check the cluster directory
         same_dir_cluster = False
         if max_cluster:
-            to_dir = to.directory_index()
-            same_dir_cluster = all(trg.directory_index() == to_dir for trg in max_cluster.targets)
+            to_dir = to.directoryIndex
+            same_dir_cluster = all(trg.directoryIndex == to_dir for trg in max_cluster.targets)
 
         # TODO: I avoid an edge to the cluster, when it is outside the directory of both targets
         # in that case, I should also just remove the targets from the cluster?
@@ -470,7 +470,7 @@ def cmake_build_config_graph(
         #    print(f"{source.target_name()} deps: {dep_node_name}")
 
         if full_dep:
-            dep_proj_name = projects[to.project_index()].name()
+            dep_proj_name = projects[to.project_index()].name
             lhead = projects[to.project_index()].get_graph().get_name()
             edge_tooltip = f"all targets from\n{dep_proj_name}"
             dep_proj_ind = to.project_index()
@@ -482,7 +482,7 @@ def cmake_build_config_graph(
                 already_covered_full_proj_deps.add((source, dep_proj_ind))
 
         dep_edge = pydot.Edge(
-            source.target_name(),
+            source.name,
             dep_node_name,
             style=edge_style,
             tooltip=edge_tooltip,
