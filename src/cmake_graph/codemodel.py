@@ -11,7 +11,9 @@ DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 class TargetHub:
     hub_counter = 0
 
-    def __init__(self, targets_and_hubs):
+    def __init__(self, sources, targets_and_hubs):
+        self.sources = sources
+        self.targets = targets_and_hubs
         # flat set of the targets in targets_and_hubs
         self.all_targets = set()
         #self.dependants = set()  # TODO: maybe keep track of dependants?
@@ -75,7 +77,7 @@ class TargetHub:
 
         hub_node = pydot.Node(
             hub_name,
-            label=f"set of {len(self.all_targets)} targets",
+            label=f"set of {len(self.all_targets)} all_targets\n{len(self.targets)} targets\n{len(self.sources)} sources",
             shape="circle"
         )
         hub_node.set("class", "node")
@@ -227,7 +229,8 @@ class Directory:
         if not self.is_root():
             self.parent_directory = codemodel_cfg.directories[self.parentIndex]
 
-        if self.is_root():
+        top_dir = self.is_root() or (self.parent_project is not self.parent_directory.parent_project)
+        if top_dir:
             self.parent = self.parent_project
         else:
             self.parent = self.parent_directory
@@ -250,9 +253,11 @@ class Directory:
         return self._codemodel.get("parentIndex") is None
 
     def parents_list(self):
-        if self.parent_directory is None:
-            return self.parent_project.parents_list() + [self.parent_project]
-        parents_list = self.parent_directory.parents_list() + [self.parent_directory]
+        #if self.parent_directory is None:
+        #    return self.parent_project.parents_list() + [self.parent_project]
+
+        #parents_list = self.parent_directory.parents_list() + [self.parent_directory]
+        parents_list = self.parent.parents_list() + [self.parent]
 
         if not isinstance(parents_list[0], Project):
             msg = f"{self} -> {parents_list}"
@@ -757,7 +762,7 @@ def brute_force_compression(node_edges):
         # 4. Create new hub node and rewrite edges
         #hub_name = f"HUB_{hub_counter}"
         #hub_counter += 1
-        hub_node = TargetHub(best_targets)
+        hub_node = TargetHub(best_sources, best_targets)
 
         for u in best_sources:
             node_edges[u] -= best_targets
