@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_dependence_graph
+from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project
 
 logging.basicConfig(level=logging.INFO)
 
@@ -234,6 +234,7 @@ def find_all_clusters(targets, except_deps=set(), usage_threshold=0) -> list:
 
     return [cur_cluster] + clusters_in_same_dependants + clusters_in_other_dependants
 
+
 def cmake_build_config_graph2(
     cfg: dict,
     reply_dir: str,
@@ -247,13 +248,12 @@ def cmake_build_config_graph2(
 ):
     codemodel = CodemodelConfig(reply_dir, cfg)
 
-    # find the root projects
-    # and build the graphs from them
-    root_graphs = [Graph(pr) for pr in codemodel.projects if pr.is_root()]
+    # graph is the {node: {edges}} dictionary
+    # for the whole codemodel config
+    codemodel_graph = make_codemodel_node_edges(codemodel)
 
-    # compress
-    for graph in root_graphs:
-        graph.compress(algorithm)
+    # compression works in place
+    brute_force_compression(codemodel_graph)
 
     # dump graphs
 
@@ -263,11 +263,31 @@ def cmake_build_config_graph2(
     root_graph.set_rankdir(rankdir)
     root_project_cluster = None
 
-    # recursively add sub-graphs
-    for gr in root_graphs:
-        root_graph.add_subgraph(gr.get_graph())
+    # created pydot nodes and subgraphs
+    # and add them under their parents
+    for node in codemodel_graph:
+        parent_node = node.parent
+
+        if parent_node is None:
+            assert(isinstance(node, Project) and node.is_root())
+            parent_graph = root_graph
+
+        else:
+            parent_graph = parent_node.get_graph()
+
+        try:
+            if isinstance(node, (Target, TargetHub)):
+                parent_graph.add_node(node.get_graph())
+            else:
+                parent_graph.add_subgraph(node.get_graph())
+
+        except TypeError:
+            print(f"node type = {type(node)}")
+            raise
+        # TODO: add edges
 
     return root_graph
+
 
 def cmake_build_config_graph(
     cfg: dict,
@@ -551,8 +571,8 @@ def cmake_api_process_reply(reply_dir: str, **kwargs):
     # return target graphs for each config
     all_graphs = []
     for cfg in cmake_api_configs(full_fpath):
-        graph = cmake_build_config_graph(cfg, reply_dir, **kwargs)
-        #graph = cmake_build_config_graph2(cfg, reply_dir, **kwargs)
+        #graph = cmake_build_config_graph(cfg, reply_dir, **kwargs)
+        graph = cmake_build_config_graph2(cfg, reply_dir, **kwargs)
         all_graphs.append(graph)
 
     return all_graphs

@@ -8,6 +8,82 @@ import logging
 DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 
 
+class TargetHub:
+    hub_counter = 0
+
+    def __init__(self, targets_and_hubs):
+        # flat set of the targets in targets_and_hubs
+        self.all_targets = set()
+        #self.dependants = set()  # TODO: maybe keep track of dependants?
+        self.parent = None
+        self._graph = None
+
+        # also find the common parent
+        cur_common_parents = None
+        for t_or_h in targets_and_hubs:
+            if isinstance(t_or_h, Target):
+                self.all_targets.add(t_or_h)
+            else:
+                self.all_targets.update(t_or_h.all_targets)
+
+            if cur_common_parents is None:
+                cur_common_parents = t_or_h.parents_list()
+                if not isinstance(cur_common_parents[0], Project):
+                    msg = f"{t_or_h} -> {cur_common_parents}"
+                    raise Exception(msg)
+                continue
+
+            th_parents = t_or_h.parents_list()
+            if not isinstance(th_parents[0], Project):
+                msg = f"{t_or_h} -> {th_parents}"
+                raise Exception(msg)
+
+            compare_parents = zip(cur_common_parents, th_parents)
+            new_common_parents = []
+            for pr, pr2 in compare_parents:
+                if pr == pr2:
+                    new_common_parents.append(pr)
+                else:
+                    break
+
+            # there is at least one common parent - the root project
+            if len(new_common_parents) == 0:
+                msg = f"compare_parents={list(compare_parents)}\n= {cur_common_parents} & {th_parents}"
+                raise Exception(msg)
+
+            cur_common_parents = new_common_parents
+
+        # there is at least one common parent - the root project
+        if len(cur_common_parents) == 0:
+            msg = f"compare_parents={list(compare_parents)}"
+            raise Exception(msg)
+
+        # hub belongs to the last common project or directory
+        hub_parent = cur_common_parents[-1]
+        hub_parent.add_hub_node(self)
+        self.parent = hub_parent
+
+    def parents_list(self):
+        return self.parent.parents_list() + [self.parent]
+
+    def get_graph(self):
+        if self._graph is not None:
+            return self._graph
+
+        hub_name = f"Hub#{TargetHub.hub_counter}"
+        TargetHub.hub_counter += 1
+
+        hub_node = pydot.Node(
+            hub_name,
+            label=f"set of {len(self.all_targets)} targets",
+            shape="circle"
+        )
+        hub_node.set("class", "node")
+
+        self._graph = hub_node
+        return self._graph
+
+
 class Project:
     def __init__(self, project_codemodel):
         self._codemodel = project_codemodel
@@ -18,6 +94,9 @@ class Project:
         self.directories = None
         self.targets = None
         self.all_targets = None
+        self.hubs = None
+        self.parent_project = None
+        self.parent = None
 
     def link_up(self, codemodel_cfg):
         self.projects = set()
@@ -32,6 +111,12 @@ class Project:
         for ind in self._codemodel.get("targetIndexes", []):
             self.targets.add(codemodel_cfg.targets[ind])
 
+        self.hubs = set()
+
+        if not self.is_root():
+            self.parent_project = codemodel_cfg.projects[self.parentIndex]
+            self.parent = self.parent_project
+
     def set_all_targets(self):
         if self.all_targets is not None:
             return
@@ -43,8 +128,8 @@ class Project:
         for directory in self.directories:
             directory.set_all_targets()
 
-        subprj_targets = set.union(*[pr.all_targets for pr in self.projects])
-        subdir_targets = set.union(*[dr.all_targets for dr in self.directories])
+        subprj_targets = set.union(set(), *[pr.all_targets for pr in self.projects])
+        subdir_targets = set.union(set(), *[dr.all_targets for dr in self.directories])
         self.all_targets = frozenset(set.union(self.targets, subprj_targets, subdir_targets))
 
     def __getattr__(self, attr_name):
@@ -57,6 +142,14 @@ class Project:
 
     def is_root(self):
         return self._codemodel.get("parentIndex") is None
+
+    def parents_list(self):
+        if self.parent_project is None:
+            return []
+        return self.parent_project.parents_list() + [self.parent_project]
+
+    def add_hub_node(self, hub: TargetHub):
+        self.hubs.add(hub)
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -113,6 +206,11 @@ class Directory:
         # self.projects = None # check if a directory can have sub-projects?
         self.directories = None
         self.targets = None
+        self.all_targets = None
+        self.hubs = None
+        self.parent_project = None
+        self.parent_directory = None
+        self.parent = None
 
     def link_up(self, codemodel_cfg):
         self.directories = set()
@@ -123,6 +221,17 @@ class Directory:
         for ind in self._codemodel.get("targetIndexes", []):
             self.targets.add(codemodel_cfg.targets[ind])
 
+        self.hub = set()
+
+        self.parent_project = codemodel_cfg.projects[self.projectIndex]
+        if not self.is_root():
+            self.parent_directory = codemodel_cfg.directories[self.parentIndex]
+
+        if self.is_root():
+            self.parent = self.parent_project
+        else:
+            self.parent = self.parent_directory
+
     def set_all_targets(self):
         if self.all_targets is not None:
             return
@@ -131,7 +240,7 @@ class Directory:
         for directory in self.directories:
             directory.set_all_targets()
 
-        subdir_targets = set.union(*[dr.all_targets for dr in self.directories])
+        subdir_targets = set.union(set(), *[dr.all_targets for dr in self.directories])
         self.all_targets = frozenset(set.union(self.targets, subdir_targets))
 
     def __getattr__(self, attr_name):
@@ -139,6 +248,20 @@ class Directory:
 
     def is_root(self):
         return self._codemodel.get("parentIndex") is None
+
+    def parents_list(self):
+        if self.parent_directory is None:
+            return self.parent_project.parents_list() + [self.parent_project]
+        parents_list = self.parent_directory.parents_list() + [self.parent_directory]
+
+        if not isinstance(parents_list[0], Project):
+            msg = f"{self} -> {parents_list}"
+            raise Exception(msg)
+
+        return parents_list
+
+    def add_hub_node(self, hub: TargetHub):
+        self.hubs.add(hub)
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -176,6 +299,8 @@ class Target:
         self.dependencies = set()
         # inverse dependency direction
         self.dependant_targets = set()
+        self.parent_directory = None
+        self.parent = None
 
     def link_up(self, codemodel_cfg):
         self.project = codemodel_cfg.projects[self.projectIndex]
@@ -195,6 +320,9 @@ class Target:
         self._usage_count = 0
         self._dep_markers = []
 
+        self.parent_directory = codemodel_cfg.directories[self.directoryIndex]
+        self.parent = self.parent_directory
+
     def _reg_dependant(self, target):
         self.dependant_targets.add(target)
 
@@ -209,6 +337,10 @@ class Target:
 
     def __str__(self):
         return self.name
+
+    def parents_list(self):
+        assert(self.parent_directory is not None)
+        return self.parent_directory.parents_list() + [self.parent_directory]
 
     def set_label(self, label):
         self._label = label
@@ -425,19 +557,6 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
     return dependencies
 
 
-class TargetHub:
-    def __init__(self, targets_and_hubs):
-        # flat set of the targets in targets_and_hubs
-        self.targets = set()
-        #self.dependants = set()  # TODO: maybe keep track of dependants?
-
-        for t_or_h in targets_and_hubs:
-            if isinstance(t_or_h, Target):
-                set.targets.add(t_or_h)
-            else:
-                set.targets.update(t_or_h.targets)
-
-
 """
 The node_edges dictionary is:
   node: dependency nodes
@@ -510,13 +629,19 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
 
     # connect subgraph nodes to common targets
     for subgraph in subgraph_nodes:
-        commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
+        if len(subgraph.all_targets) > 0:
+            commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
+        else:
+            # TODO: check, why is there an empty subgraph here?
+            commons = set()
 
         # add commons to the subgraph deps in node_edges
         # and subtract from the targets
-        node_edges[subgraph] += commons
+        node_edges[subgraph] |= commons
         for trg in subgraph.all_targets:
             node_edges[trg] -= commons
+
+    return node_edges
 
 
 class ExportedNode:
@@ -586,22 +711,20 @@ def brute_force_compression(node_edges):
     node_edges: list of (source, target) tuples
     Returns: compressed list of (source, target) tuples
     """
-    # Build outgoing adjacency sets
-    adj = {}
-    all_nodes = set()
-    for u, v in node_edges:
-        adj.setdefault(u, set()).add(v)
-        all_nodes.update([u, v])
+    ## Build outgoing adjacency sets
+    #adj = {}
+    #for u, v in node_edges:
+    #    adj.setdefault(u, set()).add(v)
 
     #hub_counter = 0
 
     while True:
         # 1. Generate candidate target subsets via pairwise intersections
         candidates = set()
-        active_sources = [u for u, targets in adj.items() if len(targets) >= 2]
+        active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
 
         for u, v in combinations(active_sources, 2):
-            shared = frozenset(adj[u] & adj[v])
+            shared = frozenset(node_edges[u] & node_edges[v])
             if len(shared) >= 2:
                 candidates.add(shared)
 
@@ -617,7 +740,7 @@ def brute_force_compression(node_edges):
             k = len(target_subset)
             # Find all nodes that connect to every target in target_subset
             matching_sources = [
-                u for u in active_sources if target_subset.issubset(adj[u])
+                u for u in active_sources if target_subset.issubset(node_edges[u])
             ]
             n = len(matching_sources)
 
@@ -637,13 +760,15 @@ def brute_force_compression(node_edges):
         hub_node = TargetHub(best_targets)
 
         for u in best_sources:
-            adj[u] -= best_targets
-            adj[u].add(hub_node)
+            node_edges[u] -= best_targets
+            node_edges[u].add(hub_node)
 
-        adj[hub_node] = set(best_targets)
+        node_edges[hub_node] = set(best_targets)
 
-    # Flatten back into edge list
-    compressed_edges = [
-        (u, v) for u, targets in adj.items() for v in targets
-    ]
-    return compressed_edges
+    ## Flatten back into edge list
+    #compressed_edges = [
+    #    (u, v) for u, targets in adj.items() for v in targets
+    #]
+    #return compressed_edges
+    #return node_edges
+    # compression works in place anyway
