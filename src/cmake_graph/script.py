@@ -94,7 +94,7 @@ def cmake_api_configs(codemodel_fname: str):
 #        codemodel_cfg["targets"],
 #    )
 
-cluster_names = GenerateLetters("cluster_")
+cluster_names = GenerateLetters("HUHluster_")
 
 class DepCluster:
     def __init__(self, targets, except_deps=set(), usage_threshold=0):
@@ -273,20 +273,20 @@ def cmake_build_config_graph2(
             parent_graph = root_graph
 
         else:
-            parent_graph = parent_node.get_graph()
+            parent_graph, _ = parent_node.get_graph()
 
         try:
             if isinstance(node, (Target, TargetHub)):
-                parent_graph.add_node(node.get_graph())
+                parent_graph.add_node(node.get_graph()[0])
             else:
-                parent_graph.add_subgraph(node.get_graph())
+                parent_graph.add_subgraph(node.get_graph()[0])
 
             for dep in deps:
                 edge_style = "dashed"
                 if isinstance(node, TargetHub) or isinstance(dep, TargetHub):
                     edge_style = "dotted"
 
-                edge = pydot.Edge(node.get_graph(), dep.get_graph(), style=edge_style)
+                edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style)
                 parent_graph.add_edge(edge)
 
         except TypeError:

@@ -70,7 +70,7 @@ class TargetHub:
 
     def get_graph(self):
         if self._graph is not None:
-            return self._graph
+            return self._graph, self._graph
 
         hub_name = f"Hub#{TargetHub.hub_counter}"
         TargetHub.hub_counter += 1
@@ -83,7 +83,7 @@ class TargetHub:
         hub_node.set("class", "node")
 
         self._graph = hub_node
-        return self._graph
+        return self._graph, self._graph
 
 
 class Project:
@@ -158,18 +158,18 @@ class Project:
 
     def get_project_node(self):
         if self._graph is None:
-            self._graph = self.get_graph()
+            self.get_graph()
         assert self._project_node is not None
         return self._project_node
 
     def get_graph(self, layout="dot", bgcolor="white", style="dotted"):
         if self._graph is not None:
-            return self._graph
+            return self._graph, self._project_node
 
         dir_sources = [dr.source for dr in self.directories]
 
         pr_graph = pydot.Cluster(
-            # f"cluster_{pr_name}",
+            #f"cluster_{self.name}",
             self.name,
             label=self.name,
             tooltip="\n".join(dir_sources),
@@ -192,7 +192,7 @@ class Project:
         self._project_node = project_node
 
         self._graph = pr_graph
-        return self._graph
+        return self._graph, self._project_node
 
 
 class Directory:
@@ -273,7 +273,7 @@ class Directory:
 
     def get_graph(self, layout="dot"):
         if self._graph is not None:
-            return self._graph
+            return self._graph, self._dir_node
 
         dir_graph = pydot.Cluster(
             self.source,
@@ -285,8 +285,20 @@ class Directory:
         )
         dir_graph.set("class", "directory")
 
+        # add a dummy invisible node per cluster
+        # in the case we need an edge pointing at the whole project
+        # like when all targets of the project are used
+        dir_node = pydot.Node(
+            f"DIRNODE_{dir_graph.get_name()}",
+            label=f"DIRNODE_{dir_graph.get_name()}",
+            shape="point",
+            style="invis",
+        )
+        dir_graph.add_node(dir_node)
+        self._dir_node = dir_node
+
         self._graph = dir_graph
-        return self._graph
+        return self._graph, self._dir_node
 
 
 class Target:
@@ -428,7 +440,7 @@ class Target:
 
     def get_graph(self):
         if self._graph is not None:
-            return self._graph
+            return self._graph, self._graph
 
         t_name = self.name
         t_type = self.type
@@ -469,7 +481,7 @@ class Target:
 
         self._graph = target_node
         self.set_label(self._label)
-        return self._graph
+        return self._graph, self._graph
 
 
 class CodemodelConfig:
@@ -519,7 +531,7 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
             # - add lhead=cluester name
             #dep_target = codemodel.targets[dep_ind]
             dep_proj = codemodel.projects[dep_target.projectIndex]
-            dep_proj_id = dep_proj.get_graph().get_name()
+            dep_proj_id = dep_proj.get_graph()[0].get_name()
 
             full_dep = dep_proj.full_dependence(target) and len(dep_proj.targetIndexes) > 1
 
@@ -541,8 +553,8 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
                 # edge_tooltip = f"all targets from\n{dep_proj_name}"
 
             if target.projectIndex == dep_target.projectIndex:
-                # project.get_graph().add_edge(dep_edge)
-                graph_for_edge = project.get_graph()
+                # project.get_graph()[0].add_edge(dep_edge)
+                graph_for_edge = project.get_graph()[0]
             else:
                 # graph.add_edge(dep_edge)
                 graph_for_edge = codemodel.root_graph
@@ -647,68 +659,6 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
             node_edges[trg] -= commons
 
     return node_edges
-
-
-class ExportedNode:
-    def __init__(self, node):
-        self.node = node
-
-
-class Graph:
-    def __init__(self, graph_node):
-        assert(isinstance(graph_node, (Project, Directory)))
-        assert(graph_node.targets is not None, "link_up was not called")
-
-        self._graph_node = graph_node
-        self.targets = graph_node.targets
-        self.node_edges = {}
-        for trg in self.targets:
-            self.node_edges[trg] = trg.dependencies
-
-        self.subgraphs = {Graph(ch) for ch in self.directories}
-        if isinstance(graph_node, Project):
-            self.subgraphs.update(Graph(ch) for ch in self.projects)
-
-    def compress(self, compression_algorithm = None):
-        # nest and compress subgraphs
-        # then export their nodes
-        # and compress the current graph
-        for subgraph in self.subgraphs:
-            subgraph.compress(algorithm)
-
-            # export nodes
-            for node in subgraph.node_edges:
-                exp_node = ExportedNode(node)
-                self.node_edges[exp_node] = set(node)
-
-            # TODO: export a node for the whole subgraph?
-
-        # compress current graph
-        if compression_algorithm is not None:
-            compression_algorithm(self.node_edges)
-
-    def get_graph(self):
-        # build the pydot graph for the underlying node
-        # and also add sub-graphs
-        # and the node edges
-        graph = self._graph_node.get_graph()
-        for subgraph in self.subgraphs:
-            graph.add_subgraph(subgraph.get_graph)
-
-        for node, deps in self.node_edges.items():
-            graph.add_node(node.get_node())
-            for dep in deps:
-                # TODO: multi-dispatch edge building
-                # also, check no hanging edges?
-                edge = pydot.Edge(
-                    node.get_name(),
-                    dep.get_name(),
-                    style="dotted"
-                )
-                edge.set("class", "edge")
-                graph.add_edge(edge)
-
-        return graph
 
 
 def brute_force_compression(node_edges):
