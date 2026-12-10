@@ -221,7 +221,7 @@ class Directory:
         for ind in self._codemodel.get("targetIndexes", []):
             self.targets.add(codemodel_cfg.targets[ind])
 
-        self.hub = set()
+        self.hubs = set()
 
         self.parent_project = codemodel_cfg.projects[self.projectIndex]
         if not self.is_root():

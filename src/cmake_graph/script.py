@@ -265,7 +265,7 @@ def cmake_build_config_graph2(
 
     # created pydot nodes and subgraphs
     # and add them under their parents
-    for node in codemodel_graph:
+    for node, deps in codemodel_graph.items():
         parent_node = node.parent
 
         if parent_node is None:
@@ -280,6 +280,14 @@ def cmake_build_config_graph2(
                 parent_graph.add_node(node.get_graph())
             else:
                 parent_graph.add_subgraph(node.get_graph())
+
+            for dep in deps:
+                edge_style = "dashed"
+                if isinstance(node, TargetHub) or isinstance(dep, TargetHub):
+                    edge_style = "dotted"
+
+                edge = pydot.Edge(node.get_graph(), dep.get_graph(), style=edge_style)
+                parent_graph.add_edge(edge)
 
         except TypeError:
             print(f"node type = {type(node)}")
