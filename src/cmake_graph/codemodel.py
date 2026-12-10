@@ -13,7 +13,15 @@ class Project:
         self._graph = None
         self._project_node = None
 
+        self.projects = None
+        self.directories = None
+        self.targets = None
+
     def link_up(self, codemodel_cfg):
+        self.projects = set()
+        for ind in self._codemodel.get("childIndexes", []):
+            self.projects.add(codemodel_cfg.projects[ind])
+
         self.directories = set()
         for ind in self._codemodel.get("directoryIndexes", []):
             self.directories.add(codemodel_cfg.directories[ind])
@@ -85,6 +93,9 @@ class Directory:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
+        self.directories = None
+        self.targets = None
+
     def link_up(self, codemodel_cfg):
         self.directories = set()
         for ind in self._codemodel.get("childIndexes", []):
@@ -96,6 +107,9 @@ class Directory:
 
     def __getattr__(self, attr_name):
         return self._codemodel[attr_name]
+
+    def is_root(self):
+        return self._codemodel.get("parentIndex") is None
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -317,6 +331,7 @@ class CodemodelConfig:
             compound=True,
         )
 
+
 def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
     # collect target-target dependencies
     dependencies = []
@@ -372,3 +387,112 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
             )
 
     return dependencies
+
+
+class TargetHub:
+    def __init__(self, targets_and_hubs):
+        # flat set of the targets in targets_and_hubs
+        self.targets = set()
+        #self.dependants = set()  # TODO: maybe keep track of dependants?
+
+        for t_or_h in targets_and_hubs:
+            if isinstance(t_or_h, Target):
+                set.targets.add(t_or_h)
+            else:
+                set.targets.update(t_or_h.targets)
+
+
+"""
+The node_edges dictionary is:
+  node: dependency nodes
+
+node can be Target or Project or Directory or TargetHub
+
+dependency nodes = a flat set of targets or a set of nodes?
+* It should be nodes, to correctly represent the number of edges.
+* But what the Projects and Directories have under them?
+They do not have edges. Their graphic layout represents their nested dependencies.
+So, let's just leave them unlinked in the edges.
+But, link the targets to them based on the flat list of the targets they contain.
+
+On the creation from code model, there are no Hubs, but Projects and Directories are there.
+
+Nodes are never deleted.
+
+And I should perform clustering recursively, in a project or a directory.
+So, when I create a hub, it is added to that project or directory.
+
+When dumping a dot graph, I should be able to just recurse through projects and directories.
+Create subgraphs on nesting. And dump target and hub nodes, using the edges dictionary for the edges.
+
+When I go up the recursion, I need to "export" inner nodes for the parent project or directory.
+I just duplicate all the internal nodes: the individual targets, the projects, the directories, the hubs.
+At the end, I will need to clean up unnecessary exports. Which ones are unnecessary?
+* Pass-through with one link in and one out.
+* And keep the nodes for multiple links in. They might add flexibility to the graph.
+
+So, do I just create all edges from the codemodel from the start?
+Or do I nest recursively? And compress along the way?
+
+So, a graph _belongs_ to a project or a directory.
+I should created nested graphs and compress them along the way?
+When I am done with a sub-graph, I go up, export everything, and compress the parent graph.
+"""
+
+class ExportedNode:
+    def __init__(self, node):
+        self.node = node
+
+class Graph:
+    def __init__(self, graph_node):
+        assert(isinstance(graph_node, (Project, Directory)))
+        assert(graph_node.targets is not None, "link_up was not called")
+
+        self._graph_node = graph_node
+        self.targets = graph_node.targets
+        self.node_edges = {}
+        for trg in self.targets:
+            self.node_edges[trg] = trg.dependencies
+
+        self.subgraphs = {Graph(ch) for ch in self.directories}
+        if isinstance(graph_node, Project):
+            self.subgraphs.update(Graph(ch) for ch in self.projects)
+
+    def compress(self, compression_algorithm = None):
+        # nest and compress subgraphs
+        # then export their nodes
+        # and compress the current graph
+        for subgraph in self.subgraphs:
+            subgraph.compress(algorithm)
+
+            # export nodes
+            for node in subgraph.node_edges:
+                exp_node = ExportedNode(node)
+                self.node_edges[exp_node] = set(node)
+
+        # compress current graph
+        if compression_algorithm is not None:
+            compression_algorithm(self.node_edges)
+
+    def get_graph(self):
+        # build the pydot graph for the underlying node
+        # and also add sub-graphs
+        # and the node edges
+        graph = self._graph_node.get_graph()
+        for subgraph in self.subgraphs:
+            graph.add_subgraph(subgraph.get_graph)
+
+        for node, deps in self.node_edges.items():
+            graph.add_node(node.get_node())
+            for dep in deps:
+                # TODO: multi-dispatch edge building
+                # also, check no hanging edges?
+                edge = pydot.Edge(
+                    node.get_name(),
+                    dep.get_name(),
+                    style="dotted"
+                )
+                edge.set("class", "edge")
+                graph.add_edge(edge)
+
+        return graph

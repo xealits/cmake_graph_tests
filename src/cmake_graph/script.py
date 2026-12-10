@@ -234,6 +234,41 @@ def find_all_clusters(targets, except_deps=set(), usage_threshold=0) -> list:
 
     return [cur_cluster] + clusters_in_same_dependants + clusters_in_other_dependants
 
+def cmake_build_config_graph2(
+    cfg: dict,
+    reply_dir: str,
+    skip_types: str = "",
+    skip_names: str = "",
+    layout: str = GRAPHVIZ_LAYOUT_DEFAULT,
+    perproject=True,
+    frequent_deps_threshold=5,
+    rankdir="LR",
+    cluster_dirs=False
+):
+    codemodel = CodemodelConfig(reply_dir, cfg)
+
+    # find the root projects
+    # and build the graphs from them
+    root_graphs = [Graph(pr) for pr in codemodel.projects if pr.is_root()]
+
+    # compress
+    for graph in root_graphs:
+        graph.compress(algorithm)
+
+    # dump graphs
+
+    # root graph for the whole config
+    root_graph = codemodel.root_graph
+    root_graph.set_layout(layout)
+    root_graph.set_rankdir(rankdir)
+    root_project_cluster = None
+
+    # recursively add sub-graphs
+    for gr in root_graphs:
+        root_graph.add_subgraph(gr.get_graph())
+
+    return root_graph
+
 def cmake_build_config_graph(
     cfg: dict,
     reply_dir: str,
@@ -517,6 +552,7 @@ def cmake_api_process_reply(reply_dir: str, **kwargs):
     all_graphs = []
     for cfg in cmake_api_configs(full_fpath):
         graph = cmake_build_config_graph(cfg, reply_dir, **kwargs)
+        #graph = cmake_build_config_graph2(cfg, reply_dir, **kwargs)
         all_graphs.append(graph)
 
     return all_graphs
