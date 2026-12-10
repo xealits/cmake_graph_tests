@@ -1,6 +1,7 @@
 import json
 import pydot
 from os.path import isfile, join
+from itertools import combinations
 from collections import namedtuple
 import logging
 
@@ -16,6 +17,7 @@ class Project:
         self.projects = None
         self.directories = None
         self.targets = None
+        self.all_targets = None
 
     def link_up(self, codemodel_cfg):
         self.projects = set()
@@ -29,6 +31,21 @@ class Project:
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
             self.targets.add(codemodel_cfg.targets[ind])
+
+    def set_all_targets(self):
+        if self.all_targets is not None:
+            return
+
+        # set all_targets in child nodes
+        for project in self.projects:
+            project.set_all_targets()
+
+        for directory in self.directories:
+            directory.set_all_targets()
+
+        subprj_targets = set.union(*[pr.all_targets for pr in self.projects])
+        subdir_targets = set.union(*[dr.all_targets for dr in self.directories])
+        self.all_targets = frozenset(set.union(self.targets, subprj_targets, subdir_targets))
 
     def __getattr__(self, attr_name):
         try:
@@ -93,6 +110,7 @@ class Directory:
         with open(json_fpath, "r") as f:
             self._json = json.load(f)
 
+        # self.projects = None # check if a directory can have sub-projects?
         self.directories = None
         self.targets = None
 
@@ -104,6 +122,17 @@ class Directory:
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
             self.targets.add(codemodel_cfg.targets[ind])
+
+    def set_all_targets(self):
+        if self.all_targets is not None:
+            return
+
+        # set all_targets in child nodes
+        for directory in self.directories:
+            directory.set_all_targets()
+
+        subdir_targets = set.union(*[dr.all_targets for dr in self.directories])
+        self.all_targets = frozenset(set.union(self.targets, subdir_targets))
 
     def __getattr__(self, attr_name):
         return self._codemodel[attr_name]
@@ -148,14 +177,14 @@ class Target:
         # inverse dependency direction
         self.dependant_targets = set()
 
-    def link_up(self, codemodel_config):
-        self.project = codemodel_config.projects[self.projectIndex]
-        self.directory = codemodel_config.directories[self.directoryIndex]
-        self.targets = codemodel_config.targets
+    def link_up(self, codemodel_cfg):
+        self.project = codemodel_cfg.projects[self.projectIndex]
+        self.directory = codemodel_cfg.directories[self.directoryIndex]
+        self.targets = codemodel_cfg.targets
 
         for dep in self._json.get("dependencies", []):
             dep_id = dep["id"]
-            for trg in codemodel_config.targets:
+            for trg in codemodel_cfg.targets:
                 if trg.id == dep_id:
                     self.dependencies.add(trg)
                     trg._reg_dependant(self)
@@ -322,6 +351,13 @@ class CodemodelConfig:
         for target in self.targets:
             target.link_up(self)
 
+        # set_all_targets recursively goes through all projects and directories
+        # it could just start from the root projects
+        for project in self.projects:
+            project.set_all_targets()
+        #for directory in self.directories:
+        #    directory.set_all_targets()
+
         self.name = cfg["name"]
 
         self.root_graph = pydot.Dot(
@@ -439,9 +475,54 @@ I should created nested graphs and compress them along the way?
 When I am done with a sub-graph, I go up, export everything, and compress the parent graph.
 """
 
+
+def make_codemodel_node_edges(codemodel: CodemodelConfig):
+    # set up the node_edges dictionary of the connectivity graph among targets
+    # include the cases of full dependence cases on directories and projects
+
+    node_edges = {}
+    for target in codemodel.targets:
+        node_edges[target] = target.dependencies.copy()
+
+    # add subgraph nodes for the directories and projects
+    subgraph_nodes = set()
+    for project in codemodel.projects:
+        node_edges[project] = set()
+        subgraph_nodes.add(project)
+
+    for directory in codemodel.directories:
+        node_edges[directory] = set()
+        subgraph_nodes.add(directory)
+
+    # connect targets to the subgraph nodes
+    for node, deps in node_edges.items():
+        if not isinstance(node, Target):
+            continue
+
+        # check full dependence of the target on one of subgraphs
+        # TODO: it is a duplication of the full_dependence methods
+        for subgraph in subgraph_nodes:
+            if not subgraph.all_targets.issubset(deps):
+                continue
+
+            deps -= subgraph.all_targets
+            deps.add(subgraph)
+
+    # connect subgraph nodes to common targets
+    for subgraph in subgraph_nodes:
+        commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
+
+        # add commons to the subgraph deps in node_edges
+        # and subtract from the targets
+        node_edges[subgraph] += commons
+        for trg in subgraph.all_targets:
+            node_edges[trg] -= commons
+
+
 class ExportedNode:
     def __init__(self, node):
         self.node = node
+
 
 class Graph:
     def __init__(self, graph_node):
@@ -470,6 +551,8 @@ class Graph:
                 exp_node = ExportedNode(node)
                 self.node_edges[exp_node] = set(node)
 
+            # TODO: export a node for the whole subgraph?
+
         # compress current graph
         if compression_algorithm is not None:
             compression_algorithm(self.node_edges)
@@ -496,3 +579,71 @@ class Graph:
                 graph.add_edge(edge)
 
         return graph
+
+
+def brute_force_compression(node_edges):
+    """
+    node_edges: list of (source, target) tuples
+    Returns: compressed list of (source, target) tuples
+    """
+    # Build outgoing adjacency sets
+    adj = {}
+    all_nodes = set()
+    for u, v in node_edges:
+        adj.setdefault(u, set()).add(v)
+        all_nodes.update([u, v])
+
+    #hub_counter = 0
+
+    while True:
+        # 1. Generate candidate target subsets via pairwise intersections
+        candidates = set()
+        active_sources = [u for u, targets in adj.items() if len(targets) >= 2]
+
+        for u, v in combinations(active_sources, 2):
+            shared = frozenset(adj[u] & adj[v])
+            if len(shared) >= 2:
+                candidates.add(shared)
+
+        if not candidates:
+            break
+
+        # 2. Score each candidate subset by finding all supersets
+        best_savings = 0
+        best_sources = None
+        best_targets = None
+
+        for target_subset in candidates:
+            k = len(target_subset)
+            # Find all nodes that connect to every target in target_subset
+            matching_sources = [
+                u for u in active_sources if target_subset.issubset(adj[u])
+            ]
+            n = len(matching_sources)
+
+            savings = (n * k) - (n + k)
+            if savings > best_savings:
+                best_savings = savings
+                best_sources = matching_sources
+                best_targets = target_subset
+
+        # 3. Stop if no compression reduces edge count
+        if best_savings <= 0:
+            break
+
+        # 4. Create new hub node and rewrite edges
+        #hub_name = f"HUB_{hub_counter}"
+        #hub_counter += 1
+        hub_node = TargetHub(best_targets)
+
+        for u in best_sources:
+            adj[u] -= best_targets
+            adj[u].add(hub_node)
+
+        adj[hub_node] = set(best_targets)
+
+    # Flatten back into edge list
+    compressed_edges = [
+        (u, v) for u, targets in adj.items() for v in targets
+    ]
+    return compressed_edges
