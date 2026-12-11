@@ -246,7 +246,8 @@ def cmake_build_config_graph2(
     rankdir="LR",
     cluster_dirs=False
 ):
-    codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names)
+    skip_root_dir = True
+    codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names, skip_root_dir)
 
     # graph is the {node: {edges}} dictionary
     # for the whole codemodel config

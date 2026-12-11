@@ -119,6 +119,7 @@ class Project:
         self._codemodel = project_codemodel
         self._graph = None
         self._project_node = None
+        self._skip_root_dir = False
 
         self.projects = None
         self.directories = None
@@ -129,13 +130,18 @@ class Project:
         self.parent = None
 
     def link_up(self, codemodel_cfg, target_filter = lambda _: True):
+        self._skip_root_dir = codemodel_cfg.skip_root_dir
+
         self.projects = set()
         for ind in self._codemodel.get("childIndexes", []):
             self.projects.add(codemodel_cfg.projects[ind])
 
         self.directories = set()
         for ind in self._codemodel.get("directoryIndexes", []):
-            self.directories.add(codemodel_cfg.directories[ind])
+            directory = codemodel_cfg.directories[ind]
+            if self._skip_root_dir and directory.is_root():
+                continue
+            self.directories.add(directory)
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
@@ -229,6 +235,7 @@ class Directory:
     def __init__(self, directory_codemodel, reply_dir):
         self._codemodel = directory_codemodel
         self._graph = None
+        self._skip_root_dir = False
 
         json_fpath = join(reply_dir, directory_codemodel["jsonFile"])
         assert isfile(json_fpath)
@@ -245,9 +252,16 @@ class Directory:
         self.parent = None
 
     def link_up(self, codemodel_cfg, target_filter = lambda _: True):
+        self._skip_root_dir = codemodel_cfg.skip_root_dir
+        self._codemodel_cfg = codemodel_cfg
+
         self.directories = set()
         for ind in self._codemodel.get("childIndexes", []):
-            self.directories.add(codemodel_cfg.directories[ind])
+            #self.directories.add(codemodel_cfg.directories[ind])
+            directory = codemodel_cfg.directories[ind]
+            if self._skip_root_dir and directory.is_root():
+                continue
+            self.directories.add(directory)
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
@@ -261,11 +275,16 @@ class Directory:
         if not self.is_root():
             self.parent_directory = codemodel_cfg.directories[self.parentIndex]
 
-        top_dir = self.is_root() or (self.parent_project is not self.parent_directory.parent_project)
+        top_dir = self.is_root() \
+            or (self._skip_root_dir and self.parent_directory.is_root()) \
+            or (self.parent_project is not self.parent_directory.parent_project)
         if top_dir:
             self.parent = self.parent_project
         else:
             self.parent = self.parent_directory
+
+        if "KWIML" in self.source:
+            print(f"KWIML dir: {self.source}", self.is_root(), top_dir, self.parent, self.parent_directory, self.parent_project)
 
     def set_all_targets(self):
         if self.all_targets is not None:
@@ -279,22 +298,19 @@ class Directory:
         self.all_targets = frozenset(set.union(self.targets, subdir_targets))
 
     def __getattr__(self, attr_name):
+        if attr_name == "name":
+            return self._codemodel["source"]
         return self._codemodel[attr_name]
 
     def is_root(self):
         return self._codemodel.get("parentIndex") is None
 
     def parents_list(self):
-        #if self.parent_directory is None:
-        #    return self.parent_project.parents_list() + [self.parent_project]
-
-        #parents_list = self.parent_directory.parents_list() + [self.parent_directory]
         parents_list = self.parent.parents_list() + [self.parent]
+        assert(isinstance(parents_list[0], Project))
 
-        if not isinstance(parents_list[0], Project):
-            msg = f"{self} -> {parents_list}"
-            raise Exception(msg)
-
+        if "KWIML" in self.source:
+            print(f"KWIML dir: {self.source} - parents = {[pr.name for pr in parents_list]}")
         return parents_list
 
     def add_hub_node(self, hub: TargetHub):
@@ -309,6 +325,7 @@ class Directory:
 
         parents_names = [pr.get_graph()[0].get_name() for pr in self.parents_list()]
         tooltip_msg = f"parents list:\n{'\n'.join(parents_names)}"
+        tooltip_msg += f"\nparent_project={self.parent_project.name}"
 
         dir_graph = pydot.Cluster(
             self.source,
@@ -341,6 +358,7 @@ class Target:
     def __init__(self, target_codemodel, reply_dir):
         # codemodel info
         self._target_codemodel = target_codemodel
+        self._skip_root_dir = False
 
         # payload json
         json_fpath = join(reply_dir, target_codemodel["jsonFile"])
@@ -352,10 +370,13 @@ class Target:
         self.dependencies = set()
         # inverse dependency direction
         self.dependant_targets = set()
-        self.parent_directory = None
+        self.project = None
+        self.directory = None
         self.parent = None
 
     def link_up(self, codemodel_cfg, filter_target = lambda _: True):
+        self._skip_root_dir = codemodel_cfg.skip_root_dir
+
         self.project = codemodel_cfg.projects[self.projectIndex]
         self.directory = codemodel_cfg.directories[self.directoryIndex]
         self.targets = {trg for trg in codemodel_cfg.targets if filter_target(trg)}
@@ -374,8 +395,10 @@ class Target:
         self._usage_count = 0
         self._dep_markers = []
 
-        self.parent_directory = codemodel_cfg.directories[self.directoryIndex]
-        self.parent = self.parent_directory
+        if self._skip_root_dir and self.directory.is_root():
+            self.parent = self.project
+        else:
+            self.parent = self.directory
 
     def _reg_dependant(self, target):
         self.dependant_targets.add(target)
@@ -393,8 +416,8 @@ class Target:
         return self.name
 
     def parents_list(self):
-        assert(self.parent_directory is not None)
-        return self.parent_directory.parents_list() + [self.parent_directory]
+        assert(self.directory is not None)
+        return self.parent.parents_list() + [self.parent]
 
     def set_label(self, label):
         self._label = label
@@ -522,11 +545,12 @@ class Target:
 
 
 class CodemodelConfig:
-    def __init__(self, codemodel_dir, cfg, skip_types="", skip_names=""):
+    def __init__(self, codemodel_dir, cfg, skip_types="", skip_names="", skip_root_dir = False):
         self.projects = [Project(pr) for pr in cfg["projects"]]
         self.directories = [Directory(dmodel, codemodel_dir) for dmodel in cfg["directories"]]
         self.targets = [Target(tmodel, codemodel_dir) for tmodel in cfg["targets"]]
         self.config = cfg
+        self.skip_root_dir = skip_root_dir
 
         def filter_target(trg):
             t_name = trg.name
@@ -542,10 +566,17 @@ class CodemodelConfig:
 
         self.filtered_targets = {trg for trg in self.targets if filter_target(trg)}
 
+        if self.skip_root_dir:
+            self.filtered_directories = {dr for dr in self.directories if not dr.is_root()}
+        else:
+            self.filtered_directories = set(self.directories)
+            #self.filtered_directories = self.directories
+            #print(f"len filtered_directories = {len(self.filtered_directories)}")
+
         for project in self.projects:
             project.link_up(self, filter_target)
 
-        for directory in self.directories:
+        for directory in self.filtered_directories:
             directory.link_up(self, filter_target)
 
         for target in self.filtered_targets:
@@ -677,7 +708,7 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
         node_edges[project] = set()
         subgraph_nodes.add(project)
 
-    for directory in codemodel.directories:
+    for directory in codemodel.filtered_directories:
         node_edges[directory] = set()
         subgraph_nodes.add(directory)
 
