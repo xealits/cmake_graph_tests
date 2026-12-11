@@ -48,10 +48,10 @@ class TargetHub:
 
     def __init__(self, sources, targets_and_hubs):
         self.sources = frozenset(sources)
-        self.targets = targets_and_hubs
-        # flat set of the targets in targets_and_hubs
+        self.targets = set()
         self.all_sources = set()
         self.all_targets = set()
+        self.update_targets(targets_and_hubs)
         #self.dependants = set()  # TODO: maybe keep track of dependants?
         self.parent = None
         self._graph = None
@@ -59,12 +59,18 @@ class TargetHub:
         self.hub_name = f"Hub#{TargetHub.hub_counter}"
         TargetHub.hub_counter += 1
 
-        # gather a flat set of all targets
+        # gather a flat set of all sources
         for t_or_h in self.sources:
             if isinstance(t_or_h, Target):
                 self.all_sources.add(t_or_h)
             else:
                 self.all_sources.update(t_or_h.all_targets)
+
+        self.find_hub_parent()
+
+    def update_targets(self, targets_and_hubs):
+        self.targets = targets_and_hubs
+        # flat set of the targets in targets_and_hubs
 
         for t_or_h in self.targets:
             if isinstance(t_or_h, Target):
@@ -72,6 +78,10 @@ class TargetHub:
             else:
                 self.all_targets.update(t_or_h.all_targets)
 
+        # the parent of the hub must not change
+        # self.find_hub_parent()
+
+    def find_hub_parent(self):
         # also find the common parent
         cur_common_parents = None
         #for t_or_h in frozenset.union(self.targets, self.sources):
@@ -119,10 +129,11 @@ class TargetHub:
         if self._graph is not None:
             return self._graph, self._graph
 
-        targets_names = [f"{trg.get_graph()[0].get_name()} {type(trg)}" for trg in self.targets]
+        targets_names = [f"{trg.get_graph()[0].get_name()} {trg.codemodel_type}" for trg in self.all_targets]
         tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
 
-        label = "set of" + \
+        label = f"{self.hub_name}\n"
+        label += "set of" + \
             f" {len(self.all_targets)} all_targets" + \
             f" {len(self.all_sources)} all_sources\n" + \
             f"{len(self.targets)} targets\n" + \
@@ -199,12 +210,13 @@ class Project:
         self.all_targets = frozenset(set.union(self.targets, subprj_targets, subdir_targets))
 
     def __getattr__(self, attr_name):
-        try:
-            return self._codemodel[attr_name]
+        if attr_name not in self._codemodel:
+            msg = f"{attr_name} not in Project codemodel entry"
+            raise KeyError(msg)
+        return self._codemodel[attr_name]
 
-        except KeyError as err:
-            print(f"no {attr_name} in {self._codemodel}")
-            raise
+    def update_targets(self, targets_and_hubs):
+        pass
 
     def is_root(self):
         return self._codemodel.get("parentIndex") is None
@@ -339,7 +351,13 @@ class Directory:
     def __getattr__(self, attr_name):
         if attr_name == "name":
             return self._codemodel["source"]
+        if attr_name not in self._codemodel:
+            msg = f"'{attr_name}' not in Directory codemodel entry"
+            raise KeyError(msg)
         return self._codemodel[attr_name]
+
+    def update_targets(self, targets_and_hubs):
+        pass
 
     def is_root(self):
         return self._codemodel.get("parentIndex") is None
@@ -452,6 +470,9 @@ class Target:
             self.parent = self.project
         else:
             self.parent = self.directory
+
+    def update_targets(self, targets_and_hubs):
+        pass
 
     def _reg_dependant(self, target):
         self.dependant_targets.add(target)
@@ -915,6 +936,7 @@ def brute_force_compression(node_edges, respect_subgraphs = True):
         for u in best_sources:
             node_edges[u] -= best_targets
             node_edges[u].add(hub_node)
+            u.update_targets(node_edges[u])
 
         node_edges[hub_node] = set(best_targets)
 
