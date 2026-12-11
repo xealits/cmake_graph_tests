@@ -283,8 +283,11 @@ class Directory:
         else:
             self.parent = self.parent_directory
 
-        if "KWIML" in self.source:
-            print(f"KWIML dir: {self.source}", self.is_root(), top_dir, self.parent, self.parent_directory, self.parent_project)
+        #if "KWIML" in self.source:
+        #    print(f"KWIML dir: {self.source}", self.is_root(), top_dir,
+        #        self.parent.name, self.parent_directory.name, self.parent_project.name,
+        #        self.projectIndex,
+        #        self.parentIndex)
 
     def set_all_targets(self):
         if self.all_targets is not None:
@@ -309,8 +312,8 @@ class Directory:
         parents_list = self.parent.parents_list() + [self.parent]
         assert(isinstance(parents_list[0], Project))
 
-        if "KWIML" in self.source:
-            print(f"KWIML dir: {self.source} - parents = {[pr.name for pr in parents_list]}")
+        #if "KWIML" in self.source:
+        #    print(f"KWIML dir: {self.source} - parents = {[pr.name for pr in parents_list]}")
         return parents_list
 
     def add_hub_node(self, hub: TargetHub):
@@ -326,6 +329,10 @@ class Directory:
         parents_names = [pr.get_graph()[0].get_name() for pr in self.parents_list()]
         tooltip_msg = f"parents list:\n{'\n'.join(parents_names)}"
         tooltip_msg += f"\nparent_project={self.parent_project.name}"
+        if self.is_root():
+            tooltip_msg += f"\nparent_directory={self.parent_directory}"
+        else:
+            tooltip_msg += f"\nparent_directory={self.parent_directory.name}"
 
         dir_graph = pydot.Cluster(
             self.source,
@@ -576,10 +583,12 @@ class CodemodelConfig:
         for project in self.projects:
             project.link_up(self, filter_target)
 
-        for directory in self.filtered_directories:
+        #for directory in self.filtered_directories:
+        for directory in self.directories:
             directory.link_up(self, filter_target)
 
-        for target in self.filtered_targets:
+        #for target in self.filtered_targets:
+        for target in self.targets:
             target.link_up(self, filter_target)
 
         # set_all_targets recursively goes through all projects and directories
@@ -700,7 +709,8 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
 
     node_edges = {}
     for target in codemodel.filtered_targets:
-        node_edges[target] = target.dependencies.copy()
+        #node_edges[target] = target.dependencies.copy()
+        node_edges[target] = target.dependencies.intersection(codemodel.filtered_targets)
 
     # add subgraph nodes for the directories and projects
     subgraph_nodes = set()
