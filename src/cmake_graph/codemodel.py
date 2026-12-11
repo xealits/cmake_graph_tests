@@ -4,6 +4,7 @@ from os.path import isfile, join
 from itertools import combinations
 from collections import namedtuple
 import logging
+import re
 
 DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 
@@ -127,7 +128,7 @@ class Project:
         self.parent_project = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg):
+    def link_up(self, codemodel_cfg, target_filter = lambda _: True):
         self.projects = set()
         for ind in self._codemodel.get("childIndexes", []):
             self.projects.add(codemodel_cfg.projects[ind])
@@ -138,7 +139,9 @@ class Project:
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
-            self.targets.add(codemodel_cfg.targets[ind])
+            target = codemodel_cfg.targets[ind]
+            if target_filter(target):
+                self.targets.add(target)
 
         self.hubs = set()
 
@@ -241,14 +244,16 @@ class Directory:
         self.parent_directory = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg):
+    def link_up(self, codemodel_cfg, target_filter = lambda _: True):
         self.directories = set()
         for ind in self._codemodel.get("childIndexes", []):
             self.directories.add(codemodel_cfg.directories[ind])
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
-            self.targets.add(codemodel_cfg.targets[ind])
+            target = codemodel_cfg.targets[ind]
+            if target_filter(target):
+                self.targets.add(target)
 
         self.hubs = set()
 
@@ -350,17 +355,18 @@ class Target:
         self.parent_directory = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg):
+    def link_up(self, codemodel_cfg, filter_target = lambda _: True):
         self.project = codemodel_cfg.projects[self.projectIndex]
         self.directory = codemodel_cfg.directories[self.directoryIndex]
-        self.targets = codemodel_cfg.targets
+        self.targets = {trg for trg in codemodel_cfg.targets if filter_target(trg)}
 
         for dep in self._json.get("dependencies", []):
             dep_id = dep["id"]
-            for trg in codemodel_cfg.targets:
+            for trg in self.targets:
                 if trg.id == dep_id:
                     self.dependencies.add(trg)
                     trg._reg_dependant(self)
+                    break
 
         self._label = self.name
         self._graph = None
@@ -516,20 +522,34 @@ class Target:
 
 
 class CodemodelConfig:
-    def __init__(self, codemodel_dir, cfg):
+    def __init__(self, codemodel_dir, cfg, skip_types="", skip_names=""):
         self.projects = [Project(pr) for pr in cfg["projects"]]
         self.directories = [Directory(dmodel, codemodel_dir) for dmodel in cfg["directories"]]
         self.targets = [Target(tmodel, codemodel_dir) for tmodel in cfg["targets"]]
         self.config = cfg
 
+        def filter_target(trg):
+            t_name = trg.name
+            t_type = trg.type
+
+            if skip_types and re.match(skip_types, t_type):
+                return False
+
+            if skip_names and re.match(skip_names, t_name):
+                return False
+
+            return True
+
+        self.filtered_targets = {trg for trg in self.targets if filter_target(trg)}
+
         for project in self.projects:
-            project.link_up(self)
+            project.link_up(self, filter_target)
 
         for directory in self.directories:
-            directory.link_up(self)
+            directory.link_up(self, filter_target)
 
-        for target in self.targets:
-            target.link_up(self)
+        for target in self.filtered_targets:
+            target.link_up(self, filter_target)
 
         # set_all_targets recursively goes through all projects and directories
         # it could just start from the root projects
@@ -648,7 +668,7 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
     # include the cases of full dependence cases on directories and projects
 
     node_edges = {}
-    for target in codemodel.targets:
+    for target in codemodel.filtered_targets:
         node_edges[target] = target.dependencies.copy()
 
     # add subgraph nodes for the directories and projects

@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO)
 
 CMAKE_API_CLIENT_NAME = "targetgraph"
 CMAKE_API_PATH = ".cmake/api/v1/"
-GRAPHVIZ_LAYOUT_DEFAULT = "fdp" # "patchwork" # "sfdp" # "fdp" # "neato" # "dot"
+GRAPHVIZ_LAYOUT_DEFAULT = "dot" # "fdp" # "patchwork" # "sfdp" # "fdp" # "neato" # "dot"
 GRAPHVIZ_COLOR_FOR_DIRECTORY = "#fcd5ce"
 
 node_shapes = defaultdict(lambda: "septagon")
@@ -246,7 +246,7 @@ def cmake_build_config_graph2(
     rankdir="LR",
     cluster_dirs=False
 ):
-    codemodel = CodemodelConfig(reply_dir, cfg)
+    codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names)
 
     # graph is the {node: {edges}} dictionary
     # for the whole codemodel config
@@ -290,7 +290,7 @@ def cmake_build_config_graph2(
                 constraint = True  # dot ranking thing
                 if isinstance(node, TargetHub) or isinstance(dep, TargetHub):
                     edge_style = "dotted"
-                    constraint = False
+                    constraint = True # False
 
                 if parent_node is None:
                     edge_graph = parent_graph
