@@ -225,11 +225,14 @@ class Project:
 
         dir_sources = [dr.source for dr in self.directories]
 
+        tooltip_msg = ""
+        tooltip_msg += "\n".join(dir_sources)
+
         pr_graph = pydot.Cluster(
             #f"cluster_{self.name}",
             self.name,
             label=self.name,
-            tooltip="\n".join(dir_sources),
+            tooltip=tooltip_msg,
             bgcolor=bgcolor,
             layout=layout,
             style=style,
@@ -348,7 +351,11 @@ class Directory:
             return self._graph, self._dir_node
 
         parents_names = [pr.get_graph()[0].get_name() for pr in self.parents_list()]
-        tooltip_msg = f"parents list:\n{'\n'.join(parents_names)}"
+        dir_node_name = f"DIRNODE_" + self.name
+
+        tooltip_msg = f"source={self.source} name={self.name}\n"
+        tooltip_msg += f"dir_node_name={dir_node_name}\n"
+        tooltip_msg += f"parents list:\n{'\n'.join(parents_names)}"
         tooltip_msg += f"\nparent_project={self.parent_project.name}"
         if self.is_root():
             tooltip_msg += f"\nparent_directory={self.parent_directory}"
@@ -356,7 +363,7 @@ class Directory:
             tooltip_msg += f"\nparent_directory={self.parent_directory.name}"
 
         dir_graph = pydot.Cluster(
-            self.source,
+            self.name,
             label=f"📁 {self.source}",
             labeljust="l",
             layout=layout,
@@ -370,7 +377,7 @@ class Directory:
         # in the case we need an edge pointing at the whole project
         # like when all targets of the project are used
         dir_node = pydot.Node(
-            f"DIRNODE_{dir_graph.get_name()}",
+            dir_node_name,
             label=f"DIRNODE_{dir_graph.get_name()}",
             shape="point",
             style="invis",

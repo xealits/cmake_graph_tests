@@ -293,7 +293,8 @@ def cmake_build_config_graph2(
 
                 _, parent_dir_node = parent_node.get_graph()
                 ranking_edge = pydot.Edge(parent_dir_node, dir_node, style="invis")
-                parent_graph.add_edge(ranking_edge)
+                #parent_graph.add_edge(ranking_edge)
+                root_graph.add_edge(ranking_edge)
 
             else:
                 parent_graph.add_subgraph(node.get_graph()[0])
@@ -315,12 +316,12 @@ def cmake_build_config_graph2(
                     edge_graph = common_parents[-1].get_graph()[0]
 
                 edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style, constraint=constraint)
-                edge_graph.add_edge(edge)
+                #edge_graph.add_edge(edge)
+                root_graph.add_edge(edge)
 
         except TypeError:
             print(f"node type = {type(node)}")
             raise
-        # TODO: add edges
 
     return root_graph
 
