@@ -21,8 +21,8 @@ def find_common_parents(parents_a, parents_b):
 
 
 def find_parents_of_edge(node_a, node_b):
-    parents_a = node_a.parents_list()
-    parents_b = node_b.parents_list()
+    parents_a = node_a.graph_nesting_list()
+    parents_b = node_b.graph_nesting_list()
     return find_common_parents(parents_a, parents_b)
 
 
@@ -78,11 +78,11 @@ class TargetHub:
         #for t_or_h in frozenset.union(self.sources):
         for t_or_h in frozenset.union(self.targets):
             if cur_common_parents is None:
-                cur_common_parents = t_or_h.parents_list()
+                cur_common_parents = t_or_h.graph_nesting_list()
                 assert(isinstance(cur_common_parents[0], Project))
                 continue
 
-            th_parents = t_or_h.parents_list()
+            th_parents = t_or_h.graph_nesting_list()
             assert(isinstance(th_parents[0], Project))
 
             new_common_parents = find_common_parents(cur_common_parents, th_parents)
@@ -107,8 +107,13 @@ class TargetHub:
 
         #print(f"{self.hub_name} hub_parent: {hub_parent.get_graph()[0].get_name()}")
 
-    def parents_list(self):
-        return self.parent.parents_list() + [self.parent]
+    # TargetHub does not belong to Codemodel
+    # it works purely for graph clustering
+    #def parents_list(self):
+    #    return self.parent.parents_list() + [self.parent]
+
+    def graph_nesting_list(self):
+        return self.parent.graph_nesting_list() + [self.parent]
 
     def get_graph(self):
         if self._graph is not None:
@@ -136,6 +141,8 @@ class TargetHub:
 
 
 class Project:
+    codemodel_type = "project"
+
     def __init__(self, project_codemodel):
         self._codemodel = project_codemodel
         self._graph = None
@@ -207,6 +214,9 @@ class Project:
             return []
         return self.parent_project.parents_list() + [self.parent_project]
 
+    def graph_nesting_list(self):
+        return self.parents_list()
+
     def add_hub_node(self, hub: TargetHub):
         self.hubs.add(hub)
 
@@ -256,6 +266,8 @@ class Project:
 
 
 class Directory:
+    codemodel_type = "directory"
+
     def __init__(self, directory_codemodel, reply_dir):
         self._codemodel = directory_codemodel
         self._graph = None
@@ -340,6 +352,10 @@ class Directory:
         #    print(f"KWIML dir: {self.source} - parents = {[pr.name for pr in parents_list]}")
         return parents_list
 
+    def graph_nesting_list(self):
+        nesting_list = self.parent_project.graph_nesting_list() + [self.parent_project]
+        return nesting_list
+
     def add_hub_node(self, hub: TargetHub):
         self.hubs.add(hub)
 
@@ -390,6 +406,8 @@ class Directory:
 
 
 class Target:
+    codemodel_type = "target"
+
     def __init__(self, target_codemodel, reply_dir):
         # codemodel info
         self._target_codemodel = target_codemodel
@@ -453,6 +471,10 @@ class Target:
     def parents_list(self):
         assert(self.directory is not None)
         return self.parent.parents_list() + [self.parent]
+
+    def graph_nesting_list(self):
+        assert(self.directory is not None)
+        return self.parent.graph_nesting_list() + [self.parent]
 
     def set_label(self, label):
         self._label = label
@@ -544,6 +566,7 @@ class Target:
         extra_info = []
         extra_info.append(f"{t_name=}")
         extra_info.append(f"type={t_type}")
+        extra_info.append(f"parent {self.parent.codemodel_type} {self.parent.name}")
 
         definition = self.find_cmake_define()
         if definition:

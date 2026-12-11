@@ -306,17 +306,7 @@ def cmake_build_config_graph2(
                     edge_style = "dotted"
                     constraint = True # False
 
-                if parent_node is None:
-                    edge_graph = parent_graph
-
-                else:
-                    parents_node = node.parents_list()
-                    parents_dep = dep.parents_list()
-                    common_parents = find_common_parents(parents_node, parents_dep)
-                    edge_graph = common_parents[-1].get_graph()[0]
-
                 edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style, constraint=constraint)
-                #edge_graph.add_edge(edge)
                 root_graph.add_edge(edge)
 
         except TypeError:
