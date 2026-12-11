@@ -75,10 +75,14 @@ class TargetHub:
         hub_name = f"Hub#{TargetHub.hub_counter}"
         TargetHub.hub_counter += 1
 
+        targets_names = [f"{trg.get_graph()[0].get_name()} {type(trg)}" for trg in self.targets]
+        tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
+
         hub_node = pydot.Node(
             hub_name,
             label=f"set of {len(self.all_targets)} all_targets\n{len(self.targets)} targets\n{len(self.sources)} sources",
-            shape="circle"
+            shape="circle",
+            tooltip = tooltip_msg
         )
         hub_node.set("class", "node")
 
@@ -638,6 +642,10 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
         # check full dependence of the target on one of subgraphs
         # TODO: it is a duplication of the full_dependence methods
         for subgraph in subgraph_nodes:
+            # some directories or even projects can have no targets
+            if len(subgraph.all_targets) == 0:
+                continue
+
             if not subgraph.all_targets.issubset(deps):
                 continue
 
