@@ -96,9 +96,9 @@ class TargetHub:
         targets_names = [f"{trg.get_graph()[0].get_name()} {type(trg)}" for trg in self.targets]
         tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
 
-        label = "set of\n" + \
-            f"{len(self.all_targets)} all_targets\n" + \
-            f"{len(self.all_sources)} all_sources\n" + \
+        label = "set of" + \
+            f" {len(self.all_targets)} all_targets" + \
+            f" {len(self.all_sources)} all_sources\n" + \
             f"{len(self.targets)} targets\n" + \
             f"{len(self.sources)} sources"
 

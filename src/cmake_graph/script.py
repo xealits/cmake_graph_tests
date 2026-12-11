@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project, find_common_parents
+from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project, Directory, find_common_parents
 
 logging.basicConfig(level=logging.INFO)
 
@@ -282,6 +282,18 @@ def cmake_build_config_graph2(
                 parent_graph.add_node(node.get_graph()[0])
                 #if isinstance(node, TargetHub):
                 #    print(f"{node.hub_name} under {parent_graph.get_name()}")
+
+            elif isinstance(node, Directory) and isinstance(parent_node, Directory):
+                # do not nest directories in directories
+                # rank them sideways instead
+                # and nest them in projects
+                parent_graph = node.parent_project.get_graph()[0]
+                dir_graph, dir_node = node.get_graph()
+                parent_graph.add_subgraph(dir_graph)
+
+                _, parent_dir_node = parent_node.get_graph()
+                ranking_edge = pydot.Edge(parent_dir_node, dir_node, style="invis")
+                parent_graph.add_edge(ranking_edge)
 
             else:
                 parent_graph.add_subgraph(node.get_graph()[0])
