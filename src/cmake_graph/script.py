@@ -11,13 +11,13 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project
+from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project, find_common_parents
 
 logging.basicConfig(level=logging.INFO)
 
 CMAKE_API_CLIENT_NAME = "targetgraph"
 CMAKE_API_PATH = ".cmake/api/v1/"
-GRAPHVIZ_LAYOUT_DEFAULT = "dot"
+GRAPHVIZ_LAYOUT_DEFAULT = "fdp" # "patchwork" # "sfdp" # "fdp" # "neato" # "dot"
 GRAPHVIZ_COLOR_FOR_DIRECTORY = "#fcd5ce"
 
 node_shapes = defaultdict(lambda: "septagon")
@@ -258,6 +258,7 @@ def cmake_build_config_graph2(
     # dump graphs
 
     # root graph for the whole config
+    print(f"rankdir={rankdir}")
     root_graph = codemodel.root_graph
     root_graph.set_layout(layout)
     root_graph.set_rankdir(rankdir)
@@ -278,16 +279,30 @@ def cmake_build_config_graph2(
         try:
             if isinstance(node, (Target, TargetHub)):
                 parent_graph.add_node(node.get_graph()[0])
+                #if isinstance(node, TargetHub):
+                #    print(f"{node.hub_name} under {parent_graph.get_name()}")
+
             else:
                 parent_graph.add_subgraph(node.get_graph()[0])
 
             for dep in deps:
                 edge_style = "dashed"
+                constraint = True  # dot ranking thing
                 if isinstance(node, TargetHub) or isinstance(dep, TargetHub):
                     edge_style = "dotted"
+                    constraint = False
 
-                edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style)
-                parent_graph.add_edge(edge)
+                if parent_node is None:
+                    edge_graph = parent_graph
+
+                else:
+                    parents_node = node.parents_list()
+                    parents_dep = dep.parents_list()
+                    common_parents = find_common_parents(parents_node, parents_dep)
+                    edge_graph = common_parents[-1].get_graph()[0]
+
+                edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style, constraint=constraint)
+                edge_graph.add_edge(edge)
 
         except TypeError:
             print(f"node type = {type(node)}")

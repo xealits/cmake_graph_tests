@@ -8,50 +8,68 @@ import logging
 DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 
 
+def find_common_parents(parents_a, parents_b):
+    compare_parents = zip(parents_a, parents_b)
+    common_parents = []
+
+    for pr, pr2 in compare_parents:
+        if pr is pr2:
+            common_parents.append(pr)
+        else:
+            break
+
+    return common_parents
+
+
 class TargetHub:
     hub_counter = 0
 
     def __init__(self, sources, targets_and_hubs):
-        self.sources = sources
+        self.sources = frozenset(sources)
         self.targets = targets_and_hubs
         # flat set of the targets in targets_and_hubs
+        self.all_sources = set()
         self.all_targets = set()
         #self.dependants = set()  # TODO: maybe keep track of dependants?
         self.parent = None
         self._graph = None
 
-        # also find the common parent
-        cur_common_parents = None
-        for t_or_h in targets_and_hubs:
+        self.hub_name = f"Hub#{TargetHub.hub_counter}"
+        TargetHub.hub_counter += 1
+
+        # gather a flat set of all targets
+        for t_or_h in self.sources:
+            if isinstance(t_or_h, Target):
+                self.all_sources.add(t_or_h)
+            else:
+                self.all_sources.update(t_or_h.all_targets)
+
+        for t_or_h in self.targets:
             if isinstance(t_or_h, Target):
                 self.all_targets.add(t_or_h)
             else:
                 self.all_targets.update(t_or_h.all_targets)
 
+        # also find the common parent
+        cur_common_parents = None
+        #for t_or_h in frozenset.union(self.targets, self.sources):
+        #for t_or_h in frozenset.union(self.sources):
+        for t_or_h in frozenset.union(self.targets):
             if cur_common_parents is None:
                 cur_common_parents = t_or_h.parents_list()
-                if not isinstance(cur_common_parents[0], Project):
-                    msg = f"{t_or_h} -> {cur_common_parents}"
-                    raise Exception(msg)
+                assert(isinstance(cur_common_parents[0], Project))
                 continue
 
             th_parents = t_or_h.parents_list()
-            if not isinstance(th_parents[0], Project):
-                msg = f"{t_or_h} -> {th_parents}"
-                raise Exception(msg)
+            assert(isinstance(th_parents[0], Project))
 
-            compare_parents = zip(cur_common_parents, th_parents)
-            new_common_parents = []
-            for pr, pr2 in compare_parents:
-                if pr == pr2:
-                    new_common_parents.append(pr)
-                else:
-                    break
-
+            new_common_parents = find_common_parents(cur_common_parents, th_parents)
             # there is at least one common parent - the root project
-            if len(new_common_parents) == 0:
-                msg = f"compare_parents={list(compare_parents)}\n= {cur_common_parents} & {th_parents}"
-                raise Exception(msg)
+            assert(len(new_common_parents) > 0)
+
+            #if cur_common_parents[0].get_graph()[0].get_name() == "cluster_CMake":
+            #    pnames = [pr.get_graph()[0].get_name() for pr in cur_common_parents]
+            #    print(f"{self.hub_name} current common parents:\n{'\n'.join(pnames)}")
 
             cur_common_parents = new_common_parents
 
@@ -65,6 +83,8 @@ class TargetHub:
         hub_parent.add_hub_node(self)
         self.parent = hub_parent
 
+        #print(f"{self.hub_name} hub_parent: {hub_parent.get_graph()[0].get_name()}")
+
     def parents_list(self):
         return self.parent.parents_list() + [self.parent]
 
@@ -72,15 +92,18 @@ class TargetHub:
         if self._graph is not None:
             return self._graph, self._graph
 
-        hub_name = f"Hub#{TargetHub.hub_counter}"
-        TargetHub.hub_counter += 1
-
         targets_names = [f"{trg.get_graph()[0].get_name()} {type(trg)}" for trg in self.targets]
         tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
 
+        label = "set of\n" + \
+            f"{len(self.all_targets)} all_targets\n" + \
+            f"{len(self.all_sources)} all_sources\n" + \
+            f"{len(self.targets)} targets\n" + \
+            f"{len(self.sources)} sources"
+
         hub_node = pydot.Node(
-            hub_name,
-            label=f"set of {len(self.all_targets)} all_targets\n{len(self.targets)} targets\n{len(self.sources)} sources",
+            self.hub_name,
+            label=label,
             shape="circle",
             tooltip = tooltip_msg
         )
@@ -279,12 +302,16 @@ class Directory:
         if self._graph is not None:
             return self._graph, self._dir_node
 
+        parents_names = [pr.get_graph()[0].get_name() for pr in self.parents_list()]
+        tooltip_msg = f"parents list:\n{'\n'.join(parents_names)}"
+
         dir_graph = pydot.Cluster(
             self.source,
             label=f"📁 {self.source}",
             labeljust="l",
             layout=layout,
             style="dotted",
+            tooltip=tooltip_msg,
             penwidth=0,
         )
         dir_graph.set("class", "directory")
