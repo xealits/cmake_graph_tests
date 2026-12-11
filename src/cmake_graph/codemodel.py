@@ -2,7 +2,7 @@ import json
 import pydot
 from os.path import isfile, join
 from itertools import combinations
-from collections import namedtuple
+from collections import namedtuple, defaultdict
 import logging
 import re
 
@@ -12,14 +12,35 @@ DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 def find_common_parents(parents_a, parents_b):
     compare_parents = zip(parents_a, parents_b)
     common_parents = []
-
     for pr, pr2 in compare_parents:
         if pr is pr2:
             common_parents.append(pr)
         else:
             break
+    return tuple(common_parents)
 
-    return common_parents
+
+def find_parents_of_edge(node_a, node_b):
+    parents_a = node_a.parents_list()
+    parents_b = node_b.parents_list()
+    return find_common_parents(parents_a, parents_b)
+
+
+def my_groupby(iterable, key_func=None, val_func=None):
+    res = defaultdict(list)
+    for item in iterable:
+        if val_func is None:
+            val = item
+        else:
+            val = val_func(item)
+
+        if key_func is None:
+            key = item
+        else:
+            key = key_func(item)
+
+        res[key].append(val)
+    return res
 
 
 class TargetHub:
@@ -757,7 +778,7 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
     return node_edges
 
 
-def brute_force_compression(node_edges):
+def brute_force_compression(node_edges, respect_subgraphs = True):
     """
     node_edges: list of (source, target) tuples
     Returns: compressed list of (source, target) tuples
@@ -775,27 +796,78 @@ def brute_force_compression(node_edges):
         active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
 
         for u, v in combinations(active_sources, 2):
-            shared = frozenset(node_edges[u] & node_edges[v])
-            if len(shared) >= 2:
-                candidates.add(shared)
+            if respect_subgraphs:
+                # find edges with the same parents
+                node_u_trgs = {(trg, find_parents_of_edge(u, trg)) for trg in node_edges[u]}
+                node_v_trgs = {(trg, find_parents_of_edge(v, trg)) for trg in node_edges[v]}
+                shared = frozenset(node_u_trgs & node_v_trgs)
+                #for trg, parents_tuple in shared:
+                #    print(f"{trg.name}")
+                #    print(f"{type(parents_tuple)}")
+                #    print(f"{[pr.name for pr in parents_tuple]}")
+                #    exit(0)
+
+                # group by parents
+                shared_per_parents = my_groupby(shared, lambda edge: edge[1], lambda edge: edge[0])
+                for parents_tuple, trgs in shared_per_parents.items():
+                    if len(trgs) >= 2:
+                        #print(f"{[pr.name for pr in parents_tuple]}")
+                        ##print(f"{[(trg[0].name, trg[1][0].name) for trg in trgs]}")
+                        #print(f"{[trg.name for trg in trgs]}")
+                        #exit(0)
+                        candidates.add((parents_tuple, frozenset(trgs)))
+
+            else:
+                shared = frozenset(node_edges[u] & node_edges[v])
+                if len(shared) >= 2:
+                    dummy_parents_tuple = tuple()
+                    candidates.add((dummy_parents_tuple, shared))
 
         if not candidates:
+            #print("no candidates left")
             break
+
+        #print(f"got candidates: {len(candidates)}")
 
         # 2. Score each candidate subset by finding all supersets
         best_savings = 0
         best_sources = None
         best_targets = None
 
-        for target_subset in candidates:
-            k = len(target_subset)
+        for parents_tuple, target_subset in candidates:
             # Find all nodes that connect to every target in target_subset
-            matching_sources = [
-                u for u in active_sources if target_subset.issubset(node_edges[u])
-            ]
-            n = len(matching_sources)
+            matching_sources = []
+            if respect_subgraphs:
+                #print(f"target_subste: {len(target_subset)} {target_subset}")
+                #exit(0)
+                for u in active_sources:
+                    node_links_trgs = target_subset.issubset(node_edges[u])
+                    if not node_links_trgs:
+                        #print(f"not a subset: {len(target_subset)}")
+                        #print(f"not a subset: {target_subset} {node_edges[u]}")
+                        continue
 
+                    # check that the new node edges have the same parents list
+                    node_edges_parents = [find_parents_of_edge(u, trg) for trg in target_subset]
+                    #print(f"node_edges_parents: {node_edges_parents}")
+                    #print(f"parents_tuple={parents_tuple}")
+                    same_parents = all(parents_tuple == pr_tuple for pr_tuple in node_edges_parents)
+
+                    if same_parents:
+                        matching_sources.append(u)
+
+            else:
+                #print(f"target_subste: {len(target_subset)} {target_subset}")
+                #exit(0)
+                matching_sources = [
+                    u for u in active_sources if target_subset.issubset(node_edges[u])
+                ]
+
+            n = len(matching_sources)
+            k = len(target_subset)
             savings = (n * k) - (n + k)
+            #print(f"savings: n={n} k={k} savings={savings}")
+
             if savings > best_savings:
                 best_savings = savings
                 best_sources = matching_sources
