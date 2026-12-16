@@ -46,14 +46,14 @@ def my_groupby(iterable, key_func=None, val_func=None):
 class TargetHub:
     hub_counter = 0
 
-    def __init__(self, sources, targets_and_hubs):
+    def __init__(self, sources, targets_and_hubs, parent = None):
         self.sources = frozenset(sources)
         self.targets = set()
         self.all_sources = set()
         self.all_targets = set()
         self.update_targets(targets_and_hubs)
         #self.dependants = set()  # TODO: maybe keep track of dependants?
-        self.parent = None
+        self.parent = parent
         self._graph = None
 
         self.hub_name = f"Hub#{TargetHub.hub_counter}"
@@ -66,7 +66,10 @@ class TargetHub:
             else:
                 self.all_sources.update(t_or_h.all_targets)
 
-        self.find_hub_parent()
+        if parent is None:
+            self._find_hub_parent()
+        else:
+            self.parent = parent
 
     def update_targets(self, targets_and_hubs):
         self.targets = targets_and_hubs
@@ -79,9 +82,9 @@ class TargetHub:
                 self.all_targets.update(t_or_h.all_targets)
 
         # the parent of the hub must not change
-        # self.find_hub_parent()
+        # self._find_hub_parent()
 
-    def find_hub_parent(self):
+    def _find_hub_parent(self):
         # also find the common parent
         cur_common_parents = None
         #for t_or_h in frozenset.union(self.targets, self.sources):
@@ -165,6 +168,7 @@ class Project:
         self.targets = None
         self.all_targets = None
         self.hubs = None
+        self.all_hubs = None
         self.parent_project = None
         self.parent = None
 
@@ -189,6 +193,7 @@ class Project:
                 self.targets.add(target)
 
         self.hubs = set()
+        self.all_hubs = set()
 
         if not self.is_root():
             self.parent_project = codemodel_cfg.projects[self.parentIndex]
@@ -231,6 +236,7 @@ class Project:
 
     def add_hub_node(self, hub: TargetHub):
         self.hubs.add(hub)
+        self.all_hubs.add(hub)
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -295,6 +301,7 @@ class Directory:
         self.targets = None
         self.all_targets = None
         self.hubs = None
+        self.all_hubs = None
         self.parent_project = None
         self.parent_directory = None
         self.parent = None
@@ -318,6 +325,7 @@ class Directory:
                 self.targets.add(target)
 
         self.hubs = set()
+        self.all_hubs = set()
 
         self.parent_project = codemodel_cfg.projects[self.projectIndex]
         if not self.is_root():
@@ -376,6 +384,7 @@ class Directory:
 
     def add_hub_node(self, hub: TargetHub):
         self.hubs.add(hub)
+        self.all_hubs.add(hub)
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -947,3 +956,95 @@ def brute_force_compression(node_edges, respect_subgraphs = True):
     #return compressed_edges
     #return node_edges
     # compression works in place anyway
+
+
+def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
+    """
+    cluster: Directory or Project
+    node_edges: list of (source, target) tuples
+    Returns: updates node_edhes and cluster nodes in-place
+    and returns a set of all hubs under the cluster
+    """
+    assert(isinstance(cluster, (Directory, Project)))
+
+    # compress sub-clusters first
+    subclusters = set()
+    subclusters |= cluster.directories
+    subclusters |= cluster.projects if isinstance(cluster, Project) else set()
+    subclusters_all_hubs = set()
+    for subcluster in subclusters:
+        all_hubs = compression_within_cluster(subcluster, node_edges)
+        subclusters_all_hubs |= all_hubs
+
+    # cluster compression
+    while True:
+        # 1. Generate candidate target subsets via pairwise intersections
+        # consider only edges where either the source or the target belongs to the cluster
+        cluster.all_hubs = cluster.hubs | subclusters_all_hubs
+        all_cluster_nodes = cluster.all_targets | cluster.all_hubs
+
+        #active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
+        active_sources = []
+        for source, targets in node_edges.items():
+            if source in all_cluster_nodes and len(targets) >= 2:
+                active_sources.append(source)
+
+            if source not in all_cluster_nodes:
+                targets_in_cluster = targets & all_cluster_nodes
+                if len(targets_in_cluster) >= 2:
+                    active_sources.append(source)
+
+        # still, the shared edges are found by common targets
+        candidates = set()
+        for u, v in combinations(active_sources, 2):
+            shared = frozenset(node_edges[u] & node_edges[v])
+            if len(shared) >= 2:
+                #dummy_parents_tuple = tuple()
+                #candidates.add((dummy_parents_tuple, shared))
+                candidates.add(shared)
+
+        if not candidates:
+            #print("no candidates left")
+            break
+
+        #print(f"got candidates: {len(candidates)}")
+
+        # 2. Score each candidate subset by finding all supersets
+        best_savings = 0
+        best_sources = None
+        best_targets = None
+
+        for target_subset in candidates:
+            # Find all nodes that connect to every target in target_subset
+            matching_sources = [
+                u for u in active_sources if target_subset.issubset(node_edges[u])
+            ]
+
+            n = len(matching_sources)
+            k = len(target_subset)
+            savings = (n * k) - (n + k)
+            #print(f"savings: n={n} k={k} savings={savings}")
+
+            if savings > best_savings:
+                best_savings = savings
+                best_sources = matching_sources
+                best_targets = target_subset
+
+        # 3. Stop if no compression reduces edge count
+        if best_savings <= 0:
+            break
+
+        # 4. Create new hub node and rewrite edges
+        # the hub node is created under the given cluster
+        #hub_name = f"HUB_{hub_counter}"
+        #hub_counter += 1
+        hub_node = TargetHub(best_sources, best_targets, parent=cluster)
+
+        for u in best_sources:
+            node_edges[u] -= best_targets
+            node_edges[u].add(hub_node)
+            u.update_targets(node_edges[u])
+
+        node_edges[hub_node] = set(best_targets)
+
+    return cluster.all_hubs

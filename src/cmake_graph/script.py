@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from itertools import chain
 
-from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, Target, TargetHub, Project, Directory, find_common_parents
+from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, compression_within_cluster, Target, TargetHub, Project, Directory, find_common_parents
 
 logging.basicConfig(level=logging.INFO)
 
@@ -254,7 +254,10 @@ def cmake_build_config_graph2(
     codemodel_graph = make_codemodel_node_edges(codemodel)
 
     # compression works in place
-    brute_force_compression(codemodel_graph)
+    #brute_force_compression(codemodel_graph)
+    root_projects = [pr for pr in codemodel.projects if pr.is_root()]
+    for project in root_projects:
+        compression_within_cluster(project, codemodel_graph)
 
     # dump graphs
 
