@@ -39,3 +39,31 @@ svg {
         fill: rgb(256, 256, 256, 0.5);
     }
 }
+
+@media (prefers-color-scheme: light) {
+    svg {
+        background-color: transparent
+    }
+    text {
+    fill: black;
+    }
+    .project polygon {
+    stroke: rgb(179,179,179,0.5);
+    }
+    .directory polygon {
+        fill: rgb(179,179,179,0.5);
+    }
+    .node polygon {
+        stroke: rgb(0, 0, 0, 0.5);
+    }
+    .node ellipse {
+        stroke: rgb(0, 0, 0, 0.5);
+    }
+    .edge path {
+        stroke: rgb(0, 0, 0, 0.5);
+    }
+    .edge polygon {
+        stroke: rgb(0, 0, 0, 0.5);
+        fill: rgb(0, 0, 0, 0.5);
+    }
+}
