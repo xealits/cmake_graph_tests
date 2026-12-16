@@ -72,6 +72,13 @@ class TargetHub:
             self.parent = parent
             self.parent.add_hub_node(self)
 
+    def push_hub_parent_up(self):
+        assert(not self.parent.is_root())
+        new_parent = self.parent.graph_nesting_list()[-1]
+        new_parent.add_hub_node(self)
+        self.parent.remove_hub_node(self)
+        self.parent = new_parent
+
     def update_all_targets(self):
         for t_or_h in self.targets:
             if isinstance(t_or_h, Target):
@@ -248,6 +255,10 @@ class Project:
         self.hubs.add(hub)
         self.all_hubs.add(hub)
 
+    def remove_hub_node(self, hub: TargetHub):
+        self.hubs.remove(hub)
+        self.all_hubs.remove(hub)
+
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
 
@@ -395,6 +406,10 @@ class Directory:
     def add_hub_node(self, hub: TargetHub):
         self.hubs.add(hub)
         self.all_hubs.add(hub)
+
+    def remove_hub_node(self, hub: TargetHub):
+        self.hubs.remove(hub)
+        self.all_hubs.remove(hub)
 
     def full_dependence(self, target):
         return self.targets.issubset(target.dependencies)
@@ -1013,8 +1028,17 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
     while True:
         # 1. Generate candidate target subsets via pairwise intersections
         # consider only edges where either the source or the target belongs to the cluster
+        # TODO: the meaning of all_hubs is different from the all_targets etc here!!!
+        # all_hubs means all hubs in the _nested clusters_ i.e. graph view elements
+        # which does not include nested directories
+        # all_targets means actual CMake dependencies, i.e. including nested directories
         cluster.all_hubs = cluster.hubs | nested_subclusters_all_hubs
-        all_cluster_nodes = cluster.all_targets | cluster.all_hubs | {cluster}
+        #all_cluster_nodes = cluster.all_targets | cluster.all_hubs | {cluster}
+        #consider_cluster_nodes = cluster.all_targets # all_cluster_nodes
+        # I want to consider just the targets inside the graph cluster
+        # not all the CMake dependencies
+        all_cluster_nodes = cluster.targets | cluster.all_hubs | {cluster}
+        consider_cluster_nodes = cluster.targets # all_cluster_nodes
         # TODO: the final graph and clustering are highly order dependent
         # move the {cluster} here to the first position in the union
         # and it will generate a different graph on each run
@@ -1022,11 +1046,11 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         #active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
         active_sources = []
         for source, targets in node_edges.items():
-            if source in all_cluster_nodes and len(targets) >= 2:
+            if source in consider_cluster_nodes and len(targets) >= 2:
                 active_sources.append(source)
 
-            if source not in all_cluster_nodes:
-                targets_in_cluster = targets & all_cluster_nodes
+            if source not in consider_cluster_nodes:
+                targets_in_cluster = targets & consider_cluster_nodes
                 if len(targets_in_cluster) >= 2:
                     active_sources.append(source)
 
@@ -1112,8 +1136,20 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             hub_node.add_source(export_node)
         '''
 
-    # build export hubs
-    if not cluster.is_root():
+    # push hubs out if they do not link only other hubs of the cluster
+    consider_cluster_nodes = cluster.targets # all_cluster_nodes
+    for new_hub in new_hubs:
+        if node_edges[new_hub] & consider_cluster_nodes:
+            continue
+
+        # push it to parent if the cluster is not root
+        if cluster.is_root():
+            continue
+
+        new_hub.push_hub_parent_up()
+
+    build_export_hubs = False
+    if build_export_hubs and not cluster.is_root():
         for new_hub in new_hubs:
             hub_sources = new_hub.sources
             hub_targets = new_hub.targets
