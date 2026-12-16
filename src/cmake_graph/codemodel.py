@@ -807,47 +807,49 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
         #node_edges[target] = target.dependencies.copy()
         node_edges[target] = target.dependencies.intersection(codemodel.filtered_targets)
 
-    # add subgraph nodes for the directories and projects
-    subgraph_nodes = set()
-    for project in codemodel.projects:
-        node_edges[project] = set()
-        subgraph_nodes.add(project)
+    # skip all the "full directory" and "full project" dependencies
+    # the clustering should handle them now
+    ## add subgraph nodes for the directories and projects
+    #subgraph_nodes = set()
+    #for project in codemodel.projects:
+    #    node_edges[project] = set()
+    #    subgraph_nodes.add(project)
 
-    for directory in codemodel.filtered_directories:
-        node_edges[directory] = set()
-        subgraph_nodes.add(directory)
+    #for directory in codemodel.filtered_directories:
+    #    node_edges[directory] = set()
+    #    subgraph_nodes.add(directory)
 
-    # connect targets to the subgraph nodes
-    for node, deps in node_edges.items():
-        if not isinstance(node, Target):
-            continue
+    ## connect targets to the subgraph nodes
+    #for node, deps in node_edges.items():
+    #    if not isinstance(node, Target):
+    #        continue
 
-        # check full dependence of the target on one of subgraphs
-        # TODO: it is a duplication of the full_dependence methods
-        for subgraph in subgraph_nodes:
-            # some directories or even projects can have no targets
-            if len(subgraph.all_targets) == 0:
-                continue
+    #    # check full dependence of the target on one of subgraphs
+    #    # TODO: it is a duplication of the full_dependence methods
+    #    for subgraph in subgraph_nodes:
+    #        # some directories or even projects can have no targets
+    #        if len(subgraph.all_targets) == 0:
+    #            continue
 
-            if not subgraph.all_targets.issubset(deps):
-                continue
+    #        if not subgraph.all_targets.issubset(deps):
+    #            continue
 
-            deps -= subgraph.all_targets
-            deps.add(subgraph)
+    #        deps -= subgraph.all_targets
+    #        deps.add(subgraph)
 
-    # connect subgraph nodes to common targets
-    for subgraph in subgraph_nodes:
-        if len(subgraph.all_targets) > 0:
-            commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
-        else:
-            # TODO: check, why is there an empty subgraph here?
-            commons = set()
+    ## connect subgraph nodes to common targets
+    #for subgraph in subgraph_nodes:
+    #    if len(subgraph.all_targets) > 0:
+    #        commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
+    #    else:
+    #        # TODO: check, why is there an empty subgraph here?
+    #        commons = set()
 
-        # add commons to the subgraph deps in node_edges
-        # and subtract from the targets
-        node_edges[subgraph] |= commons
-        for trg in subgraph.all_targets:
-            node_edges[trg] -= commons
+    #    # add commons to the subgraph deps in node_edges
+    #    # and subtract from the targets
+    #    node_edges[subgraph] |= commons
+    #    for trg in subgraph.all_targets:
+    #        node_edges[trg] -= commons
 
     return node_edges
 
