@@ -47,7 +47,7 @@ class TargetHub:
     hub_counter = 0
 
     def __init__(self, sources, targets_and_hubs, parent = None):
-        self.sources = frozenset(sources)
+        self.sources = set(sources)
         self.targets = set()
         self.all_sources = set()
         self.all_targets = set()
@@ -70,19 +70,29 @@ class TargetHub:
             self._find_hub_parent()
         else:
             self.parent = parent
+            self.parent.add_hub_node(self)
 
-    def update_targets(self, targets_and_hubs):
-        self.targets = targets_and_hubs
-        # flat set of the targets in targets_and_hubs
-
+    def update_all_targets(self):
         for t_or_h in self.targets:
             if isinstance(t_or_h, Target):
                 self.all_targets.add(t_or_h)
             else:
                 self.all_targets.update(t_or_h.all_targets)
 
+    def update_targets(self, targets_and_hubs):
+        self.targets = targets_and_hubs
+        # flat set of the targets in targets_and_hubs
+
+        self.update_all_targets()
         # the parent of the hub must not change
         # self._find_hub_parent()
+
+    def add_target(self, target):
+        self.targets.add(target)
+        self.update_all_targets()
+
+    def add_source(self, source):
+        self.sources.add(source)
 
     def _find_hub_parent(self):
         # also find the common parent
@@ -688,7 +698,10 @@ class CodemodelConfig:
             compound=True,
         )
 
+def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
+    pass
 
+'''
 def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
     # collect target-target dependencies
     dependencies = []
@@ -744,6 +757,7 @@ def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
             )
 
     return dependencies
+'''
 
 
 """
@@ -958,6 +972,18 @@ def brute_force_compression(node_edges, respect_subgraphs = True):
     # compression works in place anyway
 
 
+def add_hub_node_to_edges(node_edges, hub_node):
+    hub_sources = hub_node.sources
+    hub_targets = hub_node.targets
+
+    for u in hub_sources:
+        node_edges[u] -= hub_targets
+        node_edges[u].add(hub_node)
+        u.update_targets(node_edges[u])
+
+    node_edges[hub_node] = set(hub_targets)
+
+
 def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
     """
     cluster: Directory or Project
@@ -968,20 +994,28 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
     assert(isinstance(cluster, (Directory, Project)))
 
     # compress sub-clusters first
+    nested_subclusters_all_hubs = set()
     subclusters = set()
     subclusters |= cluster.directories
     subclusters |= cluster.projects if isinstance(cluster, Project) else set()
-    subclusters_all_hubs = set()
     for subcluster in subclusters:
         all_hubs = compression_within_cluster(subcluster, node_edges)
-        subclusters_all_hubs |= all_hubs
+        # Directories are not nested though!
+        # only Projects are nested
+        if isinstance(cluster, Project):
+            nested_subclusters_all_hubs |= all_hubs
+
+    new_hubs = set()
 
     # cluster compression
     while True:
         # 1. Generate candidate target subsets via pairwise intersections
         # consider only edges where either the source or the target belongs to the cluster
-        cluster.all_hubs = cluster.hubs | subclusters_all_hubs
-        all_cluster_nodes = cluster.all_targets | cluster.all_hubs
+        cluster.all_hubs = cluster.hubs | nested_subclusters_all_hubs
+        all_cluster_nodes = cluster.all_targets | cluster.all_hubs | {cluster}
+        # TODO: the final graph and clustering are highly order dependent
+        # move the {cluster} here to the first position in the union
+        # and it will generate a different graph on each run
 
         #active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
         active_sources = []
@@ -1016,9 +1050,9 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
 
         for target_subset in candidates:
             # Find all nodes that connect to every target in target_subset
-            matching_sources = [
+            matching_sources = {
                 u for u in active_sources if target_subset.issubset(node_edges[u])
-            ]
+            }
 
             n = len(matching_sources)
             k = len(target_subset)
@@ -1036,15 +1070,69 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
 
         # 4. Create new hub node and rewrite edges
         # the hub node is created under the given cluster
+
+        #cluster_hub_sources = best_sources - export_sources
+        #cluster_hub_targets = best_targets - export_targets
         #hub_name = f"HUB_{hub_counter}"
         #hub_counter += 1
         hub_node = TargetHub(best_sources, best_targets, parent=cluster)
+        new_hubs.add(hub_node)
+        add_hub_node_to_edges(node_edges, hub_node)
 
-        for u in best_sources:
-            node_edges[u] -= best_targets
-            node_edges[u].add(hub_node)
-            u.update_targets(node_edges[u])
+        '''
+        # add links between the nodes
+        # do not add the link to the hub node yet
+        # because add_hub_node has to register it in the graph first
+        if len(export_sources) > 0: 
+            assert(export_node is not None)
+            #hub_node.add_target(export_node)
+            export_node.add_source(hub_node)
 
-        node_edges[hub_node] = set(best_targets)
+        if len(export_targets) > 0: 
+            assert(export_node is not None)
+            #hub_node.add_source(export_node)
+            export_node.add_target(hub_node)
 
+        #for u in cluster_hub_sources:
+        #    node_edges[u] -= cluster_hub_targets
+        #    node_edges[u].add(hub_node)
+        #    u.update_targets(node_edges[u])
+        #node_edges[hub_node] = set(cluster_hub_targets)
+        add_hub_node_to_edges(node_edges, hub_node)
+        if export_node is not None:
+            add_hub_node_to_edges(node_edges, export_node)
+
+        if len(export_sources) > 0: 
+            assert(export_node is not None)
+            hub_node.add_target(export_node)
+        if len(export_targets) > 0: 
+            assert(export_node is not None)
+            hub_node.add_source(export_node)
+        '''
+
+    ## build export hubs
+    #if not cluster.is_root():
+    #    for new_hub in new_hubs:
+    #        hub_sources = new_hub.sources
+    #        hub_targets = new_hub.targets
+
+    #        # if some targets or sources do not belong to the cluster
+    #        # create an "export hub" for them
+    #        export_sources = {src for src in hub_sources if src not in all_cluster_nodes}
+    #        export_targets = {trg for trg in hub_targets if trg not in all_cluster_nodes}
+    #        export_node = TargetHub(export_sources, export_targets, parent=cluster.parent)
+    #        cluster.parent.add_hub_node(export_node)
+
+    #        # add links between the nodes
+    #        # do not add the link to the hub node yet
+    #        # because add_hub_node has to register it in the graph first
+    #        if len(export_sources) > 0: 
+    #            export_node.add_source(new_hub)
+
+    #        if len(export_targets) > 0: 
+    #            export_node.add_target(new_hub)
+
+    #        add_hub_node_to_edges(node_edges, export_node)
+
+    cluster.all_hubs = cluster.hubs | nested_subclusters_all_hubs
     return cluster.all_hubs
