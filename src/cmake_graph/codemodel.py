@@ -809,15 +809,15 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
 
     # skip all the "full directory" and "full project" dependencies
     # the clustering should handle them now
-    ## add subgraph nodes for the directories and projects
-    #subgraph_nodes = set()
-    #for project in codemodel.projects:
-    #    node_edges[project] = set()
-    #    subgraph_nodes.add(project)
+    # add subgraph nodes for the directories and projects
+    subgraph_nodes = set()
+    for project in codemodel.projects:
+        node_edges[project] = set()
+        subgraph_nodes.add(project)
 
-    #for directory in codemodel.filtered_directories:
-    #    node_edges[directory] = set()
-    #    subgraph_nodes.add(directory)
+    for directory in codemodel.filtered_directories:
+        node_edges[directory] = set()
+        subgraph_nodes.add(directory)
 
     ## connect targets to the subgraph nodes
     #for node, deps in node_edges.items():
@@ -1124,7 +1124,9 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             export_targets = {trg for trg in hub_targets if trg not in all_cluster_nodes}
             if len(export_sources) == 0 or len(export_targets) == 0:
                 continue
-            export_node = TargetHub(export_sources, export_targets, parent=cluster.parent)
+            
+            cluster_nesting_parent = cluster.graph_nesting_list()[-1]
+            export_node = TargetHub(export_sources, export_targets, parent=cluster_nesting_parent)
             cluster.parent.add_hub_node(export_node)
 
             # add links between the nodes
