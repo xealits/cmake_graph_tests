@@ -19,6 +19,7 @@ CMAKE_API_CLIENT_NAME = "targetgraph"
 CMAKE_API_PATH = ".cmake/api/v1/"
 GRAPHVIZ_LAYOUT_DEFAULT = "dot" # "fdp" # "patchwork" # "sfdp" # "fdp" # "neato" # "dot"
 GRAPHVIZ_COLOR_FOR_DIRECTORY = "#fcd5ce"
+RANKDIR = "LR"
 
 node_shapes = defaultdict(lambda: "septagon")
 node_shapes.update(
@@ -243,7 +244,7 @@ def cmake_build_config_graph2(
     layout: str = GRAPHVIZ_LAYOUT_DEFAULT,
     perproject=True,
     frequent_deps_threshold=5,
-    rankdir="LR",
+    rankdir=RANKDIR,
     cluster_dirs=False
 ):
     skip_root_dir = True
@@ -327,7 +328,7 @@ def cmake_build_config_graph(
     layout: str = GRAPHVIZ_LAYOUT_DEFAULT,
     perproject=True,
     frequent_deps_threshold=5,
-    rankdir="LR",
+    rankdir=RANKDIR,
     cluster_dirs=False
 ):
     codemodel = CodemodelConfig(reply_dir, cfg)

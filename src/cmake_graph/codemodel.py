@@ -1122,7 +1122,7 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             # create an "export hub" for them
             export_sources = {src for src in hub_sources if src not in all_cluster_nodes}
             export_targets = {trg for trg in hub_targets if trg not in all_cluster_nodes}
-            if len(export_sources) == 0 or len(export_targets) == 0:
+            if len(export_sources) == 0 and len(export_targets) == 0:
                 continue
             
             cluster_nesting_parent = cluster.graph_nesting_list()[-1]
@@ -1133,10 +1133,10 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             # do not add the link to the hub node yet
             # because add_hub_node has to register it in the graph first
             if len(export_sources) > 0: 
-                export_node.add_source(new_hub)
+                export_node.add_target(new_hub)
 
             if len(export_targets) > 0: 
-                export_node.add_target(new_hub)
+                export_node.add_source(new_hub)
 
             add_hub_node_to_edges(node_edges, export_node)
 
