@@ -142,7 +142,7 @@ class TargetHub:
         )
         class_deps = " " + " ".join([dep.name + "_target" for dep in self.all_targets])
         class_deps += " " + " ".join([dep.name + "_source" for dep in self.all_sources])
-        hub_node.set("class", "node " + class_deps)
+        hub_node.set("class", "hub" + class_deps)
         hub_node.set("id", self.name)
 
         self._graph = hub_node
@@ -628,8 +628,18 @@ class Target:
         target_node = pydot.Node(
             t_name, label=self._label, tooltip="\n".join(extra_info)
         )
-        class_deps = " ".join([dep.name + "_target" for dep in self.targets])
-        target_node.set("class", "target " + class_deps)
+        css_classes = set()
+        for dep in self.targets:
+            class_name = dep.name + "_target"
+            css_classes.add(class_name)
+
+        for src in self.sources:
+            class_name = src.name + "_source"
+            css_classes.add(class_name)
+
+        class_deps = " ".join(css_classes)
+        if class_deps: class_deps = " " + class_deps
+        target_node.set("class", "target" + class_deps)
         target_node.set("id", self.name)
 
         self._graph = target_node
