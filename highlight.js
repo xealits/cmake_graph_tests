@@ -1,12 +1,13 @@
 const svg = document.currentScript.closest('svg');
 const HL_SOURCE = 'hl_source', HL_TARGET = 'hl_target';
-const els = [...svg.querySelectorAll('g.node')];
+const nodes = [...svg.querySelectorAll('g.node')];
+const els = [...svg.querySelectorAll('g.node,g.edge')];
 //const els = [...svg.querySelectorAll('[class], [id]')];
 
 const clear = () => els.forEach(e =>
     e.classList.remove(HL_SOURCE, HL_TARGET));
 
-for (const el of els) {
+for (const el of nodes) {
     el.addEventListener('mouseenter', () => {
     if (!el.id) return;
     clear();

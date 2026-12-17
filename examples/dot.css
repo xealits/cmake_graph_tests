@@ -37,8 +37,12 @@ svg {
     }
 
     g.node ellipse { stroke: rgb(256, 256, 256, 0.5); }
-    g.node.hl_source ellipse { stroke: crimson; }
-    g.node.hl_target ellipse { stroke: seagreen; }
+    g.node.hl_source ellipse { fill: rgb(102, 194, 165, 0.5); }
+    g.node.hl_target ellipse { fill: rgb(252, 141, 98, 0.5); }
+    g.edge.hl_source path { stroke: rgb(102, 194, 165, 0.5); }
+    g.edge.hl_target path { stroke: rgb(252, 141, 98, 0.5); }
+    g.edge.hl_source polygon { stroke: rgb(102, 194, 165, 0.5); fill: rgb(102, 194, 165, 0.5); }
+    g.edge.hl_target polygon { stroke: rgb(252, 141, 98, 0.5);  fill: rgb(252, 141, 98, 0.5); }
 }
 
 @media (prefers-color-scheme: light) {
@@ -66,6 +70,10 @@ svg {
     }
 
     g.node ellipse { stroke: rgb(0, 0, 0, 0.5); }
-    g.node.hl_source ellipse { stroke: crimson; }
-    g.node.hl_target ellipse { stroke: seagreen; }
+    g.node.hl_source ellipse { fill: rgb(102, 194, 165, 0.5); }
+    g.node.hl_target ellipse { fill: rgb(252, 141, 98, 0.5); }
+    g.edge.hl_source path { stroke: rgb(102, 194, 165, 0.5); }
+    g.edge.hl_target path { stroke: rgb(252, 141, 98, 0.5); }
+    g.edge.hl_source polygon { stroke: rgb(102, 194, 165, 0.5); fill: rgb(102, 194, 165, 0.5); }
+    g.edge.hl_target polygon { stroke: rgb(252, 141, 98, 0.5);  fill: rgb(252, 141, 98, 0.5); }
 }

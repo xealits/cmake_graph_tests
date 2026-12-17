@@ -56,7 +56,7 @@ class TargetHub:
         self.parent = parent
         self._graph = None
 
-        self.hub_name = f"Hub#{TargetHub.hub_counter}"
+        self.name = f"Hub#{TargetHub.hub_counter}"
         TargetHub.hub_counter += 1
 
         # gather a flat set of all sources
@@ -121,7 +121,7 @@ class TargetHub:
 
             #if cur_common_parents[0].get_graph()[0].get_name() == "cluster_CMake":
             #    pnames = [pr.get_graph()[0].get_name() for pr in cur_common_parents]
-            #    print(f"{self.hub_name} current common parents:\n{'\n'.join(pnames)}")
+            #    print(f"{self.name} current common parents:\n{'\n'.join(pnames)}")
 
             cur_common_parents = new_common_parents
 
@@ -135,7 +135,7 @@ class TargetHub:
         hub_parent.add_hub_node(self)
         self.parent = hub_parent
 
-        #print(f"{self.hub_name} hub_parent: {hub_parent.get_graph()[0].get_name()}")
+        #print(f"{self.name} hub_parent: {hub_parent.get_graph()[0].get_name()}")
 
     # TargetHub does not belong to Codemodel
     # it works purely for graph clustering
@@ -152,7 +152,7 @@ class TargetHub:
         targets_names = [f"{trg.get_graph()[0].get_name()} {trg.codemodel_type}" for trg in self.all_targets]
         tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
 
-        label = f"{self.hub_name}\n"
+        label = f"{self.name}\n"
         label += "set of" + \
             f" {len(self.all_targets)} all_targets" + \
             f" {len(self.all_sources)} all_sources\n" + \
@@ -160,12 +160,15 @@ class TargetHub:
             f"{len(self.sources)} sources"
 
         hub_node = pydot.Node(
-            self.hub_name,
+            self.name,
             label=label,
             shape="circle",
             tooltip = tooltip_msg
         )
-        hub_node.set("class", "node")
+        class_deps = " " + " ".join([dep.name + "_target" for dep in self.all_targets])
+        class_deps += " " + " ".join([dep.name + "_source" for dep in self.all_sources])
+        hub_node.set("class", "node " + class_deps)
+        hub_node.set("id", self.name)
 
         self._graph = hub_node
         return self._graph, self._graph

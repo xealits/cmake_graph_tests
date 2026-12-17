@@ -260,6 +260,17 @@ def cmake_build_config_graph2(
     for project in root_projects:
         compression_within_cluster(project, codemodel_graph)
 
+    # add classes for the dependency highlighting
+    for node, targets in codemodel_graph.items():
+        node_graph = node.get_graph()[0]
+        current_classes = node_graph.get("class")
+        #class_deps = " ".join([dep.name + "_target" for dep in self.targets if dep not in current_classes])
+        for trg in targets:
+            trg_class = trg.name + "_target"
+            if trg_class not in current_classes:
+                current_classes += " " + trg_class
+        node_graph.set("class", current_classes)
+
     # dump graphs
 
     # root graph for the whole config
@@ -310,7 +321,12 @@ def cmake_build_config_graph2(
                     edge_style = "dotted"
                     constraint = True # False
 
-                edge = pydot.Edge(node.get_graph()[1], dep.get_graph()[1], style=edge_style, constraint=constraint)
+                source = node.get_graph()[0]
+                target = dep.get_graph()[0]
+                edge = pydot.Edge(source, target, style=edge_style, constraint=constraint)
+                deps_classes = node.name + "_source"
+                deps_classes += " " + dep.name + "_target"
+                edge.set("class", deps_classes)
                 root_graph.add_edge(edge)
 
         except TypeError:
