@@ -192,7 +192,7 @@ class Project:
         self.parent_project = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg, target_filter = lambda _: True):
+    def link_up(self, codemodel_cfg):
         self._skip_root_dir = codemodel_cfg.skip_root_dir
 
         self.projects = set()
@@ -208,8 +208,8 @@ class Project:
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
-            target = codemodel_cfg.targets[ind]
-            if target_filter(target):
+            target = codemodel_cfg.filtered_targets_by_index.get(ind)
+            if target is not None:
                 self.targets.add(target)
 
         self.hubs = set()
@@ -263,7 +263,7 @@ class Project:
         self.all_hubs.remove(hub)
 
     def full_dependence(self, target):
-        return self.targets.issubset(target.dependencies)
+        return self.targets.issubset(target.targets)
 
     def get_project_node(self):
         if self._graph is None:
@@ -330,7 +330,7 @@ class Directory:
         self.parent_directory = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg, target_filter = lambda _: True):
+    def link_up(self, codemodel_cfg):
         self._skip_root_dir = codemodel_cfg.skip_root_dir
         self._codemodel_cfg = codemodel_cfg
 
@@ -344,8 +344,8 @@ class Directory:
 
         self.targets = set()
         for ind in self._codemodel.get("targetIndexes", []):
-            target = codemodel_cfg.targets[ind]
-            if target_filter(target):
+            target = codemodel_cfg.filtered_targets_by_index.get(ind)
+            if target is not None:
                 self.targets.add(target)
 
         self.hubs = set()
@@ -415,7 +415,7 @@ class Directory:
         self.all_hubs.remove(hub)
 
     def full_dependence(self, target):
-        return self.targets.issubset(target.dependencies)
+        return self.targets.issubset(target.targets)
 
     def get_graph(self, layout="dot"):
         if self._graph is not None:
@@ -475,27 +475,27 @@ class Target:
             self._json = json.load(f)
 
         # the target depends on these
-        self.dependencies = set()
-        # inverse dependency direction
-        self.dependant_targets = set()
+        self.targets = set()
+        # and the inverse dependency direction: sources depend on this target
+        self.sources = set()
         self.project = None
         self.directory = None
         self.parent = None
 
-    def link_up(self, codemodel_cfg, filter_target = lambda _: True):
+    def link_up(self, codemodel_cfg):
         self._skip_root_dir = codemodel_cfg.skip_root_dir
 
         self.project = codemodel_cfg.projects[self.projectIndex]
         self.directory = codemodel_cfg.directories[self.directoryIndex]
-        self.targets = {trg for trg in codemodel_cfg.targets if filter_target(trg)}
+        #filtered_codemodel_targets = {trg for trg in codemodel_cfg.targets if filter_target(trg)}
+        filtered_codemodel_targets_by_id = codemodel_cfg.filtered_targets_by_id
 
         for dep in self._json.get("dependencies", []):
             dep_id = dep["id"]
-            for trg in self.targets:
-                if trg.id == dep_id:
-                    self.dependencies.add(trg)
-                    trg._reg_dependant(self)
-                    break
+            if dep_id in filtered_codemodel_targets_by_id:
+                trg = filtered_codemodel_targets_by_id[dep_id]
+                self.targets.add(trg)
+                trg._link_up_source_target(self)
 
         self._label = self.name
         self._graph = None
@@ -508,11 +508,11 @@ class Target:
         else:
             self.parent = self.directory
 
+    def _link_up_source_target(self, source):
+        self.sources.add(source)
+
     def update_targets(self, targets_and_hubs):
         pass
-
-    def _reg_dependant(self, target):
-        self.dependant_targets.add(target)
 
     def __getattr__(self, attr_name):
         res = self._target_codemodel.get(attr_name)
@@ -559,15 +559,15 @@ class Target:
     def get_marker(self):
         return self._marker
 
-    def sources(self):
+    def sources_files(self):
         return [src["path"] for src in self._json.get("sources", [])]
 
     def compile_groups(self):
         cmp_info = []
-        sources = self.sources()
+        sources_files = self.sources_files()
         for cmp in self._json.get("compileGroups", []):
             info = {
-                "sources": [sources[i] for i in cmp["sourceIndexes"]],
+                "sources": [sources_files[i] for i in cmp["sourceIndexes"]],
                 "includes": [i["path"] for i in cmp.get("includes", [])],
                 "defines": [i["define"] for i in cmp.get("defines", [])],
             }
@@ -631,9 +631,9 @@ class Target:
             com, fname, line = definition
             extra_info.append(f"{com} @ {fname}:{line}")
 
-        extra_info.append(f"len(depends)={len(self.dependencies)}")
+        extra_info.append(f"len(depends)={len(self.targets)}")
         dep_defs = []
-        for dep_model in self.dependencies:
+        for dep_model in self.targets:
             dep_proj_name = dep_model.project.name
             dep_defs.append(f"{dep_proj_name}: {dep_model.name}")
         extra_info.append("\n".join(["deps:"] + sorted(dep_defs)))
@@ -653,7 +653,7 @@ class Target:
         target_node = pydot.Node(
             t_name, label=self._label, tooltip="\n".join(extra_info)
         )
-        class_deps = " ".join([dep.name + "_target" for dep in self.dependencies])
+        class_deps = " ".join([dep.name + "_target" for dep in self.targets])
         target_node.set("class", "target " + class_deps)
         target_node.set("id", self.name)
 
@@ -682,7 +682,20 @@ class CodemodelConfig:
 
             return True
 
-        self.filtered_targets = {trg for trg in self.targets if filter_target(trg)}
+        # codemodel top JSON keeps track of everything by index:
+        # projects list their directories and targets as a list of indexes into the targets list etc
+        # the target JSONs keep track of "dependencies" by their "id" - not index in the top level targets list
+        # and I have just objects
+        # after filtering the targets, I need to support both ways to find them:
+        # by index and by id
+        self.filtered_targets = set()
+        self.filtered_targets_by_id = dict()
+        self.filtered_targets_by_index = dict()
+        for index, trg in enumerate(self.targets):
+            if not filter_target(trg): continue
+            self.filtered_targets.add(trg)
+            self.filtered_targets_by_id[trg.id] = trg
+            self.filtered_targets_by_index[index] = trg
 
         if self.skip_root_dir:
             self.filtered_directories = {dr for dr in self.directories if not dr.is_root()}
@@ -692,15 +705,15 @@ class CodemodelConfig:
             #print(f"len filtered_directories = {len(self.filtered_directories)}")
 
         for project in self.projects:
-            project.link_up(self, filter_target)
+            project.link_up(self)
 
         #for directory in self.filtered_directories:
         for directory in self.directories:
-            directory.link_up(self, filter_target)
+            directory.link_up(self)
 
         #for target in self.filtered_targets:
         for target in self.targets:
-            target.link_up(self, filter_target)
+            target.link_up(self)
 
         # set_all_targets recursively goes through all projects and directories
         # it could just start from the root projects
@@ -825,7 +838,7 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
     node_edges = {}
     for target in codemodel.filtered_targets:
         #node_edges[target] = target.dependencies.copy()
-        node_edges[target] = target.dependencies.intersection(codemodel.filtered_targets)
+        node_edges[target] = target.targets.intersection(codemodel.filtered_targets)
 
     # skip all the "full directory" and "full project" dependencies
     # the clustering should handle them now
