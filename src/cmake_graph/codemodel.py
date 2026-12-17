@@ -1043,7 +1043,7 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         # I want to consider just the targets inside the graph cluster
         # not all the CMake dependencies
         all_cluster_nodes = cluster.targets | cluster.all_hubs | {cluster}
-        consider_cluster_nodes = cluster.targets # all_cluster_nodes
+        consider_cluster_nodes = all_cluster_nodes # cluster.targets # all_cluster_nodes
         # TODO: the final graph and clustering are highly order dependent
         # move the {cluster} here to the first position in the union
         # and it will generate a different graph on each run
@@ -1152,17 +1152,17 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             hub_node.add_source(export_node)
         '''
 
-    # push hubs out if they do not link only other hubs of the cluster
-    consider_cluster_nodes = cluster.targets # all_cluster_nodes
-    for new_hub in new_hubs:
-        if node_edges[new_hub] & consider_cluster_nodes:
-            continue
+    ## push hubs out if they do not link only other hubs of the cluster
+    #consider_cluster_nodes = cluster.targets # all_cluster_nodes
+    #for new_hub in new_hubs:
+    #    if node_edges[new_hub] & consider_cluster_nodes:
+    #        continue
 
-        # push it to parent if the cluster is not root
-        if cluster.is_root():
-            continue
+    #    # push it to parent if the cluster is not root
+    #    if cluster.is_root():
+    #        continue
 
-        new_hub.push_hub_parent_up()
+    #    new_hub.push_hub_parent_up()
 
     build_export_hubs = False
     if build_export_hubs and not cluster.is_root():
