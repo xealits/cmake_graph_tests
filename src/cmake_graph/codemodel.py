@@ -47,59 +47,34 @@ class TargetHub:
     hub_counter = 0
 
     def __init__(self, sources, targets_and_hubs, parent = None):
-        self.sources = set(sources)
-        self.targets = set()
-        self.all_sources = set()
-        self.all_targets = set()
-        self.update_targets(targets_and_hubs)
-        #self.dependants = set()  # TODO: maybe keep track of dependants?
+        def find_targets_by_attr(targets_and_hubs, attr_name):
+            found_targets = set()
+            for t_or_h in targets_and_hubs:
+                if isinstance(t_or_h, Target):
+                    found_targets.add(t_or_h)
+                    continue
+
+                attr_container = getattr(t_or_h, attr_name)
+                nested_targets = find_targets_by_attr(attr_container, attr_name)
+                found_targets.update(nested_targets)
+            return found_targets
+
+        self.sources = find_targets_by_attr(sources, "sources")
+        self.targets = find_targets_by_attr(targets_and_hubs, "targets")
+        self.all_sources = self.sources
+        self.all_targets = self.targets
+
         self.parent = parent
         self._graph = None
 
         self.name = f"Hub#{TargetHub.hub_counter}"
         TargetHub.hub_counter += 1
 
-        # gather a flat set of all sources
-        for t_or_h in self.sources:
-            if isinstance(t_or_h, Target):
-                self.all_sources.add(t_or_h)
-            else:
-                self.all_sources.update(t_or_h.all_targets)
-
         if parent is None:
             self._find_hub_parent()
         else:
             self.parent = parent
             self.parent.add_hub_node(self)
-
-    def push_hub_parent_up(self):
-        assert(not self.parent.is_root())
-        new_parent = self.parent.graph_nesting_list()[-1]
-        new_parent.add_hub_node(self)
-        self.parent.remove_hub_node(self)
-        self.parent = new_parent
-
-    def update_all_targets(self):
-        for t_or_h in self.targets:
-            if isinstance(t_or_h, Target):
-                self.all_targets.add(t_or_h)
-            else:
-                self.all_targets.update(t_or_h.all_targets)
-
-    def update_targets(self, targets_and_hubs):
-        self.targets = targets_and_hubs
-        # flat set of the targets in targets_and_hubs
-
-        self.update_all_targets()
-        # the parent of the hub must not change
-        # self._find_hub_parent()
-
-    def add_target(self, target):
-        self.targets.add(target)
-        self.update_all_targets()
-
-    def add_source(self, source):
-        self.sources.add(source)
 
     def _find_hub_parent(self):
         # also find the common parent
@@ -1007,14 +982,10 @@ def brute_force_compression(node_edges, respect_subgraphs = True):
     # compression works in place anyway
 
 
-def add_hub_node_to_edges(node_edges, hub_node):
-    hub_sources = hub_node.sources
-    hub_targets = hub_node.targets
-
+def add_hub_node_to_edges(node_edges, hub_node, hub_sources, hub_targets):
     for u in hub_sources:
         node_edges[u] -= hub_targets
         node_edges[u].add(hub_node)
-        u.update_targets(node_edges[u])
 
     node_edges[hub_node] = set(hub_targets)
 
@@ -1034,11 +1005,11 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
     subclusters |= cluster.directories
     subclusters |= cluster.projects if isinstance(cluster, Project) else set()
     for subcluster in subclusters:
-        all_hubs = compression_within_cluster(subcluster, node_edges)
+        subcluster_hubs = compression_within_cluster(subcluster, node_edges)
         # Directories are not nested though!
         # only Projects are nested
         if isinstance(cluster, Project):
-            nested_subclusters_all_hubs |= all_hubs
+            nested_subclusters_all_hubs |= subcluster_hubs
 
     new_hubs = set()
 
@@ -1132,7 +1103,7 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         #hub_counter += 1
         hub_node = TargetHub(best_sources, best_targets, parent=cluster)
         new_hubs.add(hub_node)
-        add_hub_node_to_edges(node_edges, hub_node)
+        add_hub_node_to_edges(node_edges, hub_node, best_sources, best_targets)
 
         '''
         # add links between the nodes
