@@ -1062,11 +1062,16 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         # still, the shared edges are found by common targets
         candidates = set()
         for u, v in combinations(active_sources, 2):
-            shared = frozenset(node_edges[u] & node_edges[v])
+            target_like = False
+            if u in consider_cluster_nodes and v in consider_cluster_nodes:
+                shared = frozenset(node_edges[u] & node_edges[v])
+                target_like = False
+            else:
+                shared = frozenset(node_edges[u] & node_edges[v] & consider_cluster_nodes)
+                target_like = True
+
             if len(shared) >= 2:
-                #dummy_parents_tuple = tuple()
-                #candidates.add((dummy_parents_tuple, shared))
-                candidates.add(shared)
+                candidates.add((target_like, shared))
 
         if not candidates:
             #print("no candidates left")
@@ -1079,11 +1084,17 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         best_sources = None
         best_targets = None
 
-        for target_subset in candidates:
+        for target_like, target_subset in candidates:
             # Find all nodes that connect to every target in target_subset
-            matching_sources = {
-                u for u in active_sources if target_subset.issubset(node_edges[u])
-            }
+            if target_like:
+                matching_sources = {
+                    u for u in active_sources if target_subset.issubset(node_edges[u])
+                }
+
+            else:
+                matching_sources = {
+                    u for u in consider_cluster_nodes if target_subset.issubset(node_edges[u])
+                }
 
             n = len(matching_sources)
             k = len(target_subset)
