@@ -28,9 +28,6 @@ svg {
     .node polygon {
         stroke: rgb(256, 256, 256, 0.5);
     }
-    .node ellipse {
-        stroke: rgb(256, 256, 256, 0.5);
-    }
     .edge path {
         stroke: rgb(256, 256, 256, 0.5);
     }
@@ -38,6 +35,10 @@ svg {
         stroke: rgb(256, 256, 256, 0.5);
         fill: rgb(256, 256, 256, 0.5);
     }
+
+    g.node ellipse { stroke: rgb(256, 256, 256, 0.5); }
+    g.node.hl_source ellipse { stroke: crimson; }
+    g.node.hl_target ellipse { stroke: seagreen; }
 }
 
 @media (prefers-color-scheme: light) {
@@ -56,9 +57,6 @@ svg {
     .node polygon {
         stroke: rgb(0, 0, 0, 0.5);
     }
-    .node ellipse {
-        stroke: rgb(0, 0, 0, 0.5);
-    }
     .edge path {
         stroke: rgb(0, 0, 0, 0.5);
     }
@@ -66,4 +64,8 @@ svg {
         stroke: rgb(0, 0, 0, 0.5);
         fill: rgb(0, 0, 0, 0.5);
     }
+
+    g.node ellipse { stroke: rgb(0, 0, 0, 0.5); }
+    g.node.hl_source ellipse { stroke: crimson; }
+    g.node.hl_target ellipse { stroke: seagreen; }
 }

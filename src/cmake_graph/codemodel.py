@@ -650,7 +650,9 @@ class Target:
         target_node = pydot.Node(
             t_name, label=self._label, tooltip="\n".join(extra_info)
         )
-        target_node.set("class", "node")
+        class_deps = " ".join([dep.name + "_target" for dep in self.dependencies])
+        target_node.set("class", "target " + class_deps)
+        target_node.set("id", self.name)
 
         self._graph = target_node
         self.set_label(self._label)

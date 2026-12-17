@@ -708,12 +708,16 @@ def cmake_graph_cli():
         cluster_dirs=args.cluster_dirs
     )
 
-    stylesheet = None
+    insert_html_pre = ""
     if isfile(args.stylesheet):
         with open(args.stylesheet, "r") as f:
-            stylesheet = f"<style>\n{f.read()}\n</style>"
+            insert_html_pre += f"<style>\n{f.read()}\n</style>"
     else:
         logging.warning(f"did not find the stylesheet file {args.stylesheet}")
+
+    insert_html_post = ""
+    with open("./highlight.js", "r") as f:
+        insert_html_post += f"<script><![CDATA[\n{f.read()}\n]]></script>"
 
     for graph in all_cfg_graphs:
         graph.write_raw(f"{graph.get_name()}.dot")
@@ -721,11 +725,17 @@ def cmake_graph_cli():
         # graph.write_svg(f"{graph.get_name()}.svg")
         svg_text = graph.create_svg().decode("utf-8")
         # insert the style
-        if stylesheet is not None:
+        if insert_html_pre:
             svg_tag_start = svg_text.find("<svg")
             svg_tag_end = svg_tag_start + svg_text[svg_tag_start:].find(">")
             svg_text = (
-                svg_text[: svg_tag_end + 1] + stylesheet + svg_text[svg_tag_end + 1 :]
+                svg_text[: svg_tag_end + 1] + insert_html_pre + svg_text[svg_tag_end + 1 :]
+            )
+
+        if insert_html_post:
+            svg_end_tag_start = svg_text.find("</svg>")
+            svg_text = (
+                svg_text[:svg_end_tag_start] + insert_html_post + svg_text[svg_end_tag_start:]
             )
 
         with open(f"{graph.get_name()}.svg", "w") as f:
