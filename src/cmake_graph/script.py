@@ -11,7 +11,7 @@ from collections import defaultdict
 import re
 from math import log
 
-from cmake_graph.codemodel import CodemodelConfig, make_codemodel_node_edges, brute_force_compression, compression_within_cluster, Target, TargetHub, Project, Directory, find_common_parents
+from cmake_graph.codemodel import CodemodelConfig, make_codemodel_node_edges, compression_within_cluster, Target, TargetHub, Project, Directory, find_parents_of_edge
 
 logging.basicConfig(level=logging.INFO)
 
@@ -129,7 +129,6 @@ def cmake_build_config_graph2(
     codemodel_graph = make_codemodel_node_edges(codemodel)
 
     # compression works in place
-    #brute_force_compression(codemodel_graph)
     root_projects = [pr for pr in codemodel.projects if pr.is_root()]
     for project in root_projects:
         compression_within_cluster(project, codemodel_graph)
@@ -248,7 +247,12 @@ def cmake_build_config_graph2(
                 edge.set("weight", str(edge_weight))
                 edge.set("class", " ".join(classes_sources | classes_targets))
 
-                root_graph.add_edge(edge)
+                #root_graph.add_edge(edge)
+                # add edges under its parent cluster according to the nesting list
+                # not just root graph
+                edge_parents = find_parents_of_edge(node, dep)
+                edge_parent_node = edge_parents[-1]
+                edge_parent_node.get_graph()[0].add_edge(edge)
 
         except TypeError:
             print(f"node type = {type(node)}")
