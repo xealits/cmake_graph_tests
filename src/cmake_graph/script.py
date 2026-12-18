@@ -19,6 +19,7 @@ CMAKE_API_PATH = ".cmake/api/v1/"
 GRAPHVIZ_LAYOUT_DEFAULT = "dot" # "fdp" # "patchwork" # "sfdp" # "fdp" # "neato" # "dot"
 GRAPHVIZ_COLOR_FOR_DIRECTORY = "#fcd5ce"
 RANKDIR = "LR"
+CLUSTER_MARGIN = "10,10"
 
 node_shapes = defaultdict(lambda: "septagon")
 node_shapes.update(
@@ -163,7 +164,13 @@ def cmake_build_config_graph2(
     root_graph = codemodel.root_graph
     root_graph.set_layout(layout)
     root_graph.set_rankdir(rankdir)
-    root_project_cluster = None
+    # add some space between clusters for edge routing
+    #root_graph.set("sep", "+50,50")  # doesn't really do anything
+    #root_graph.set("esep", "+50,50")  # does something
+    #root_graph.set("esep", "1")  # does something
+    #root_graph.set("nodesep", "2")  # default is 0.5
+    #root_graph.set("ranksep", "1.0")  # default is 0.5
+    # instead, add margins around clusters
 
     # created pydot nodes and subgraphs
     # and add them under their parents
@@ -189,6 +196,7 @@ def cmake_build_config_graph2(
                 # and nest them in projects
                 parent_graph = node.parent_project.get_graph()[0]
                 dir_graph, dir_node = node.get_graph()
+                dir_graph.set("margin", CLUSTER_MARGIN)
                 parent_graph.add_subgraph(dir_graph)
 
                 _, parent_dir_node = parent_node.get_graph()
@@ -197,7 +205,10 @@ def cmake_build_config_graph2(
                 root_graph.add_edge(ranking_edge)
 
             else:
-                parent_graph.add_subgraph(node.get_graph()[0])
+                assert isinstance(node, (Project, Directory))
+                prj_graph = node.get_graph()[0]
+                prj_graph.set("margin", CLUSTER_MARGIN)
+                parent_graph.add_subgraph(prj_graph)
 
             for dep in deps:
                 edge_style = "dashed"
