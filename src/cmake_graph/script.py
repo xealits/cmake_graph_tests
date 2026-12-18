@@ -236,6 +236,13 @@ def find_all_clusters(targets, except_deps=set(), usage_threshold=0) -> list:
     return [cur_cluster] + clusters_in_same_dependants + clusters_in_other_dependants
 
 
+def add_css_class_to_pydot_node(node, class_name):
+    current_classes = node.get("class")
+    if class_name not in current_classes:
+        current_classes += " " + class_name
+    node.set("class", current_classes)
+
+
 def cmake_build_config_graph2(
     cfg: dict,
     reply_dir: str,
@@ -263,13 +270,20 @@ def cmake_build_config_graph2(
     # add classes for the dependency highlighting
     for node, targets in codemodel_graph.items():
         node_graph = node.get_graph()[0]
-        current_classes = node_graph.get("class")
-        #class_deps = " ".join([dep.name + "_target" for dep in self.targets if dep not in current_classes])
+        node_class = node.name + "_source"
         for trg in targets:
             trg_class = trg.name + "_target"
-            if trg_class not in current_classes:
-                current_classes += " " + trg_class
-        node_graph.set("class", current_classes)
+            add_css_class_to_pydot_node(node_graph, trg_class)
+            trg_graph = trg.get_graph()[0]
+            add_css_class_to_pydot_node(trg_graph, node_class)
+
+        #current_classes = node_graph.get("class")
+        ##class_deps = " ".join([dep.name + "_target" for dep in self.targets if dep not in current_classes])
+        #for trg in targets:
+        #    trg_class = trg.name + "_target"
+        #    if trg_class not in current_classes:
+        #        current_classes += " " + trg_class
+        #node_graph.set("class", current_classes)
 
     # dump graphs
 
@@ -286,7 +300,7 @@ def cmake_build_config_graph2(
         parent_node = node.parent
 
         if parent_node is None:
-            assert(isinstance(node, Project) and node.is_root())
+            assert isinstance(node, Project) and node.is_root()
             parent_graph = root_graph
 
         else:
@@ -324,9 +338,36 @@ def cmake_build_config_graph2(
                 source = node.get_graph()[0]
                 target = dep.get_graph()[0]
                 edge = pydot.Edge(source, target, style=edge_style, constraint=constraint)
-                deps_classes = node.name + "_source"
-                deps_classes += " " + dep.name + "_target"
-                edge.set("class", deps_classes)
+
+                #deps_classes = {node.name + "_source", dep.name + "_target"}
+                def walk_hubs_and_return_classes(node, nodes_edges, dir_target):
+                    if isinstance(node, Target):
+                        class_name = node.name + ("_target" if dir_target else "_source")
+                        assert class_name != "_source"
+                        return {class_name}
+
+                    assert isinstance(node, TargetHub), f"node type is {type(node)}"
+                    if dir_target:
+                        next_hop_nodes = nodes_edges[node]
+
+                    else:
+                        # TODO: make nodes_edges maintain the other direction of dependencies too
+                        next_hop_nodes = set()
+                        for source_node, targets in nodes_edges.items():
+                            if node in targets:
+                                next_hop_nodes.add(source_node)
+
+                    hop_classes = set()
+                    for hop_node in next_hop_nodes:
+                        if not isinstance(hop_node, (Target, TargetHub)): continue
+                        hop_classes.update(walk_hubs_and_return_classes(hop_node, nodes_edges, dir_target))
+
+                    return hop_classes
+
+                classes_targets = walk_hubs_and_return_classes(dep, codemodel_graph, True)
+                classes_sources = walk_hubs_and_return_classes(node, codemodel_graph, False)
+
+                edge.set("class", " ".join(classes_sources | classes_targets))
                 root_graph.add_edge(edge)
 
         except TypeError:
