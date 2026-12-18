@@ -9,6 +9,7 @@ from os.path import isfile, isdir, join, getctime
 import pydot
 from collections import defaultdict
 import re
+from math import log
 
 from cmake_graph.codemodel import CodemodelConfig, make_codemodel_node_edges, brute_force_compression, compression_within_cluster, Target, TargetHub, Project, Directory, find_common_parents
 
@@ -217,13 +218,36 @@ def cmake_build_config_graph2(
                     edge_style = "dotted"
                     constraint = True # False
 
+                #classes_sources = walk_hubs_and_return_classes(node, codemodel_graph, False)
+                #classes_targets = walk_hubs_and_return_classes(dep, codemodel_graph, True)
+
+                nodes_source = walk_hubs_to_targets(node, codemodel_graph, False)
+                source_count_targets = 0
+                classes_sources = set()
+                for anode in nodes_source:
+                    class_name = anode.name + "_source"
+                    classes_sources.add(class_name)
+                    if isinstance(anode, Target):
+                        source_count_targets += 1
+
+                nodes_target = walk_hubs_to_targets(dep, codemodel_graph, True)
+                target_count_targets = 0
+                classes_targets = set()
+                for anode in nodes_target:
+                    class_name = anode.name + "_target"
+                    classes_targets.add(class_name)
+                    if isinstance(anode, Target):
+                        target_count_targets += 1
+
+                edge_weight = 1 + int(source_count_targets + target_count_targets)
+                #edge_weight = 1 + int(log(source_count_targets + target_count_targets, 2))
+
                 source = node.get_graph()[0]
                 target = dep.get_graph()[0]
                 edge = pydot.Edge(source, target, style=edge_style, constraint=constraint)
-                classes_targets = walk_hubs_and_return_classes(dep, codemodel_graph, True)
-                classes_sources = walk_hubs_and_return_classes(node, codemodel_graph, False)
-
+                edge.set("weight", str(edge_weight))
                 edge.set("class", " ".join(classes_sources | classes_targets))
+
                 root_graph.add_edge(edge)
 
         except TypeError:
