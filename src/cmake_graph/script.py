@@ -1,5 +1,5 @@
 """
-Let's check how pydot works.
+Experimenting with graphs of CMake codemodel.
 """
 
 import json
@@ -10,7 +10,7 @@ import pydot
 from collections import defaultdict
 import re
 
-from cmake_graph.codemodel import CodemodelConfig, DependenceEdge, make_codemodel_node_edges, brute_force_compression, compression_within_cluster, Target, TargetHub, Project, Directory, find_common_parents
+from cmake_graph.codemodel import CodemodelConfig, make_codemodel_node_edges, brute_force_compression, compression_within_cluster, Target, TargetHub, Project, Directory, find_common_parents
 
 logging.basicConfig(level=logging.INFO)
 

@@ -2,11 +2,9 @@ import json
 import pydot
 from os.path import isfile, join
 from itertools import combinations
-from collections import namedtuple, defaultdict
+from collections import defaultdict
 import logging
 import re
-
-DependenceEdge = namedtuple("DependenceEdge", "source to graph full_dep")
 
 
 def find_common_parents(parents_a, parents_b):
