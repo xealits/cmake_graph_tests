@@ -716,67 +716,6 @@ class CodemodelConfig:
             compound=True,
         )
 
-def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
-    pass
-
-'''
-def make_dependence_graph(codemodel: CodemodelConfig, perproject = True):
-    # collect target-target dependencies
-    dependencies = []
-    for target in codemodel.targets:
-        project = target.project
-        directory = target.directory
-
-        full_project_dependencies = set()
-        for dep_target in target.dependencies:
-            # if dependencies include all targets of a project
-            # then depend on the whole project
-            # - add lhead=cluester name
-            #dep_target = codemodel.targets[dep_ind]
-            dep_proj = codemodel.projects[dep_target.projectIndex]
-            dep_proj_id = dep_proj.get_graph()[0].get_name()
-
-            full_dep = dep_proj.full_dependence(target) and len(dep_proj.targetIndexes) > 1
-
-            edge_style = (
-                "invis" if dep_proj_id in full_project_dependencies else "dashed"
-            )
-            logging.debug(
-                f"check full deps: {target.name} {dep_proj_id} in {full_project_dependencies}"
-            )
-
-            dep_name = dep_target.name
-            if (
-                perproject
-                and full_dep
-                and target.projectIndex != dep_target.projectIndex
-            ):
-                dep_name = dep_proj.get_project_node().get_name()
-                # dep_proj_name = dep_proj.get_project_node().get_label()
-                # edge_tooltip = f"all targets from\n{dep_proj_name}"
-
-            if target.projectIndex == dep_target.projectIndex:
-                # project.get_graph()[0].add_edge(dep_edge)
-                graph_for_edge = project.get_graph()[0]
-            else:
-                # graph.add_edge(dep_edge)
-                graph_for_edge = codemodel.root_graph
-
-            dep = DependenceEdge(
-                target,
-                dep_target,
-                graph=graph_for_edge,
-                full_dep=(perproject and full_dep),
-            )
-            dependencies.append(dep)
-
-            logging.debug(
-                f"Added node dep: {target.name} {dep_name}"
-            )
-
-    return dependencies
-'''
-
 
 """
 The node_edges dictionary is:
@@ -825,7 +764,7 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
         #node_edges[target] = target.dependencies.copy()
         node_edges[target] = target.targets.intersection(codemodel.filtered_targets)
 
-    # skip all the "full directory" and "full project" dependencies
+    # no "full directory" and "full project" dependencies
     # the clustering should handle them now
     # add subgraph nodes for the directories and projects
     subgraph_nodes = set()
@@ -837,38 +776,6 @@ def make_codemodel_node_edges(codemodel: CodemodelConfig):
         node_edges[directory] = set()
         subgraph_nodes.add(directory)
 
-    ## connect targets to the subgraph nodes
-    #for node, deps in node_edges.items():
-    #    if not isinstance(node, Target):
-    #        continue
-
-    #    # check full dependence of the target on one of subgraphs
-    #    # TODO: it is a duplication of the full_dependence methods
-    #    for subgraph in subgraph_nodes:
-    #        # some directories or even projects can have no targets
-    #        if len(subgraph.all_targets) == 0:
-    #            continue
-
-    #        if not subgraph.all_targets.issubset(deps):
-    #            continue
-
-    #        deps -= subgraph.all_targets
-    #        deps.add(subgraph)
-
-    ## connect subgraph nodes to common targets
-    #for subgraph in subgraph_nodes:
-    #    if len(subgraph.all_targets) > 0:
-    #        commons = set.intersection(*[node_edges[tr] for tr in subgraph.all_targets])
-    #    else:
-    #        # TODO: check, why is there an empty subgraph here?
-    #        commons = set()
-
-    #    # add commons to the subgraph deps in node_edges
-    #    # and subtract from the targets
-    #    node_edges[subgraph] |= commons
-    #    for trg in subgraph.all_targets:
-    #        node_edges[trg] -= commons
-
     return node_edges
 
 
@@ -877,12 +784,6 @@ def brute_force_compression(node_edges, respect_subgraphs = True):
     node_edges: list of (source, target) tuples
     Returns: compressed list of (source, target) tuples
     """
-    ## Build outgoing adjacency sets
-    #adj = {}
-    #for u, v in node_edges:
-    #    adj.setdefault(u, set()).add(v)
-
-    #hub_counter = 0
 
     while True:
         # 1. Generate candidate target subsets via pairwise intersections
@@ -1068,10 +969,7 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
                 candidates.add((target_like, shared))
 
         if not candidates:
-            #print("no candidates left")
             break
-
-        #print(f"got candidates: {len(candidates)}")
 
         # 2. Score each candidate subset by finding all supersets
         best_savings = 0
@@ -1093,7 +991,6 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             n = len(matching_sources)
             k = len(target_subset)
             savings = (n * k) - (n + k)
-            #print(f"savings: n={n} k={k} savings={savings}")
 
             if savings > best_savings:
                 best_savings = savings
@@ -1105,58 +1002,9 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             break
 
         # 4. Create new hub node and rewrite edges
-        # the hub node is created under the given cluster
-
-        #cluster_hub_sources = best_sources - export_sources
-        #cluster_hub_targets = best_targets - export_targets
-        #hub_name = f"HUB_{hub_counter}"
-        #hub_counter += 1
         hub_node = TargetHub(best_sources, best_targets, parent=cluster)
         new_hubs.add(hub_node)
         add_hub_node_to_edges(node_edges, hub_node, best_sources, best_targets)
-
-        '''
-        # add links between the nodes
-        # do not add the link to the hub node yet
-        # because add_hub_node has to register it in the graph first
-        if len(export_sources) > 0: 
-            assert(export_node is not None)
-            #hub_node.add_target(export_node)
-            export_node.add_source(hub_node)
-
-        if len(export_targets) > 0: 
-            assert(export_node is not None)
-            #hub_node.add_source(export_node)
-            export_node.add_target(hub_node)
-
-        #for u in cluster_hub_sources:
-        #    node_edges[u] -= cluster_hub_targets
-        #    node_edges[u].add(hub_node)
-        #    u.update_targets(node_edges[u])
-        #node_edges[hub_node] = set(cluster_hub_targets)
-        add_hub_node_to_edges(node_edges, hub_node)
-        if export_node is not None:
-            add_hub_node_to_edges(node_edges, export_node)
-
-        if len(export_sources) > 0: 
-            assert(export_node is not None)
-            hub_node.add_target(export_node)
-        if len(export_targets) > 0: 
-            assert(export_node is not None)
-            hub_node.add_source(export_node)
-        '''
-
-    ## push hubs out if they do not link only other hubs of the cluster
-    #consider_cluster_nodes = cluster.targets # all_cluster_nodes
-    #for new_hub in new_hubs:
-    #    if node_edges[new_hub] & consider_cluster_nodes:
-    #        continue
-
-    #    # push it to parent if the cluster is not root
-    #    if cluster.is_root():
-    #        continue
-
-    #    new_hub.push_hub_parent_up()
 
     build_export_hubs = False
     if build_export_hubs and not cluster.is_root():
