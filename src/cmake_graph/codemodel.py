@@ -1006,33 +1006,5 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         new_hubs.add(hub_node)
         add_hub_node_to_edges(node_edges, hub_node, best_sources, best_targets)
 
-    build_export_hubs = False
-    if build_export_hubs and not cluster.is_root():
-        for new_hub in new_hubs:
-            hub_sources = new_hub.sources
-            hub_targets = new_hub.targets
-
-            # if some targets or sources do not belong to the cluster
-            # create an "export hub" for them
-            export_sources = {src for src in hub_sources if src not in all_cluster_nodes}
-            export_targets = {trg for trg in hub_targets if trg not in all_cluster_nodes}
-            if len(export_sources) == 0 and len(export_targets) == 0:
-                continue
-            
-            cluster_nesting_parent = cluster.graph_nesting_list()[-1]
-            export_node = TargetHub(export_sources, export_targets, parent=cluster_nesting_parent)
-            cluster.parent.add_hub_node(export_node)
-
-            # add links between the nodes
-            # do not add the link to the hub node yet
-            # because add_hub_node has to register it in the graph first
-            if len(export_sources) > 0: 
-                export_node.add_target(new_hub)
-
-            if len(export_targets) > 0: 
-                export_node.add_source(new_hub)
-
-            add_hub_node_to_edges(node_edges, export_node)
-
     cluster.all_hubs = cluster.hubs | nested_subclusters_all_hubs
     return cluster.all_hubs
