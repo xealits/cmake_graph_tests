@@ -243,6 +243,47 @@ def add_css_class_to_pydot_node(node, class_name):
     node.set("class", current_classes)
 
 
+def get_node_sources(node, nodes_edges):
+    node_sources = set()
+    for source_node, targets in nodes_edges.items():
+        if node in targets:
+            node_sources.add(source_node)
+    return node_sources
+
+
+def walk_hubs_to_targets(node, nodes_edges, dir_target):
+    if isinstance(node, Target):
+        return {node}
+
+    assert isinstance(node, TargetHub), f"node type is {type(node)}"
+    if dir_target:
+        next_hop_nodes = set(nodes_edges[node])
+
+    else:
+        # TODO: make nodes_edges maintain the other direction of dependencies too
+        next_hop_nodes = get_node_sources(node, nodes_edges)
+
+    all_hope_nodes = set()
+    for hop_node in next_hop_nodes:
+        if not isinstance(hop_node, (Target, TargetHub)): continue
+        all_hope_nodes.add(hop_node)
+        all_hope_nodes.update(walk_hubs_to_targets(hop_node, nodes_edges, dir_target))
+
+    # add the starting hub node too
+    all_hope_nodes.add(node)
+
+    return all_hope_nodes
+
+
+def walk_hubs_and_return_classes(node, nodes_edges, dir_target):
+    hubs_n_targets = walk_hubs_to_targets(node, nodes_edges, dir_target)
+    node_classes = set()
+    for node in hubs_n_targets:
+        class_name = node.name + ("_target" if dir_target else "_source")
+        node_classes.add(class_name)
+    return node_classes
+
+
 def cmake_build_config_graph2(
     cfg: dict,
     reply_dir: str,
@@ -271,22 +312,28 @@ def cmake_build_config_graph2(
     for node, targets in codemodel_graph.items():
         node_graph = node.get_graph()[0]
         node_class = node.name + "_source"
-        for trg in targets:
-            trg_class = trg.name + "_target"
-            add_css_class_to_pydot_node(node_graph, trg_class)
-            trg_graph = trg.get_graph()[0]
-            add_css_class_to_pydot_node(trg_graph, node_class)
 
-        #current_classes = node_graph.get("class")
-        ##class_deps = " ".join([dep.name + "_target" for dep in self.targets if dep not in current_classes])
-        #for trg in targets:
-        #    trg_class = trg.name + "_target"
-        #    if trg_class not in current_classes:
-        #        current_classes += " " + trg_class
-        #node_graph.set("class", current_classes)
+        for trg in targets:
+            trg_all_hubs_n_targets = walk_hubs_to_targets(trg, codemodel_graph, True)
+            for t_or_h in trg_all_hubs_n_targets:
+                trg_class = t_or_h.name + "_target"
+                add_css_class_to_pydot_node(node_graph, trg_class)
+                trg_graph = t_or_h.get_graph()[0]
+                add_css_class_to_pydot_node(trg_graph, node_class)
+
+        # TODO: figure out how to collapse this duplication
+        node_class = node.name + "_target"
+        node_sources = get_node_sources(node, codemodel_graph)
+
+        for src in node_sources:
+            trg_all_hubs_n_targets = walk_hubs_to_targets(src, codemodel_graph, False)
+            for t_or_h in trg_all_hubs_n_targets:
+                trg_class = t_or_h.name + "_source"
+                add_css_class_to_pydot_node(node_graph, trg_class)
+                trg_graph = t_or_h.get_graph()[0]
+                add_css_class_to_pydot_node(trg_graph, node_class)
 
     # dump graphs
-
     # root graph for the whole config
     print(f"rankdir={rankdir}")
     root_graph = codemodel.root_graph
@@ -338,32 +385,6 @@ def cmake_build_config_graph2(
                 source = node.get_graph()[0]
                 target = dep.get_graph()[0]
                 edge = pydot.Edge(source, target, style=edge_style, constraint=constraint)
-
-                #deps_classes = {node.name + "_source", dep.name + "_target"}
-                def walk_hubs_and_return_classes(node, nodes_edges, dir_target):
-                    if isinstance(node, Target):
-                        class_name = node.name + ("_target" if dir_target else "_source")
-                        assert class_name != "_source"
-                        return {class_name}
-
-                    assert isinstance(node, TargetHub), f"node type is {type(node)}"
-                    if dir_target:
-                        next_hop_nodes = nodes_edges[node]
-
-                    else:
-                        # TODO: make nodes_edges maintain the other direction of dependencies too
-                        next_hop_nodes = set()
-                        for source_node, targets in nodes_edges.items():
-                            if node in targets:
-                                next_hop_nodes.add(source_node)
-
-                    hop_classes = set()
-                    for hop_node in next_hop_nodes:
-                        if not isinstance(hop_node, (Target, TargetHub)): continue
-                        hop_classes.update(walk_hubs_and_return_classes(hop_node, nodes_edges, dir_target))
-
-                    return hop_classes
-
                 classes_targets = walk_hubs_and_return_classes(dep, codemodel_graph, True)
                 classes_sources = walk_hubs_and_return_classes(node, codemodel_graph, False)
 
