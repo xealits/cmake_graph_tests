@@ -110,6 +110,23 @@ def walk_hubs_and_return_classes(node, nodes_edges, dir_target):
     return node_classes
 
 
+def count_targets_per_dir(target):
+    assert isinstance(target, Target)
+    counts = defaultdict(int)
+    for trg in target.targets:
+        counts[trg.directory] += 1
+    return counts
+
+
+def count_outgoing_deps_in_dir(directory):
+    counts_per_dir = {}
+    for trg in directory.targets:
+        counts_per_dir.update(count_targets_per_dir(trg))
+    if directory in counts_per_dir:
+        counts_per_dir.pop(directory)
+    return counts_per_dir
+
+
 def cmake_build_config_graph2(
     cfg: dict,
     reply_dir: str,
@@ -201,8 +218,8 @@ def cmake_build_config_graph2(
 
                 _, parent_dir_node = parent_node.get_graph()
                 ranking_edge = pydot.Edge(parent_dir_node, dir_node, style="invis")
-                #parent_graph.add_edge(ranking_edge)
-                root_graph.add_edge(ranking_edge)
+                parent_graph.add_edge(ranking_edge)
+                #root_graph.add_edge(ranking_edge)
 
             else:
                 assert isinstance(node, (Project, Directory))
@@ -257,6 +274,21 @@ def cmake_build_config_graph2(
         except TypeError:
             print(f"node type = {type(node)}")
             raise
+
+    # let's try ranking directories by the targets inside
+    # count outgoing and incoming targets wrt other directories
+    # and add an invisible edge with the according weight
+    for node in codemodel_graph:
+        if not isinstance(node, Directory): continue
+        counts = count_outgoing_deps_in_dir(node)
+        dir_graph = node.get_graph()[1]
+        for other_dir, count in counts.items():
+            other_graph = other_dir.get_graph()[1]
+            ranking_edge = pydot.Edge(dir_graph, other_graph, style="invis")
+            ranking_edge.set("weight", count)
+            parent_node = node.graph_nesting_list()[-1]
+            parent_graph = parent_node.get_graph()[0]
+            parent_graph.add_edge(ranking_edge)
 
     return root_graph
 
