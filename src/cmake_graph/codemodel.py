@@ -273,9 +273,9 @@ class Project:
             shape="point",
             style="invis",
         )
-        pr_graph.add_node(project_node)
-        self._project_node = project_node
+        #pr_graph.add_node(project_node)
 
+        self._project_node = project_node
         self._graph = pr_graph
         return self._graph, self._project_node
 
@@ -426,9 +426,14 @@ class Directory:
             shape="point",
             style="invis",
         )
-        dir_graph.add_node(dir_node)
-        self._dir_node = dir_node
+        # do not add it to the cluster itself
+        # because it is prone to start taking up space there
+        # add it to the parent clsuter
+        #dir_graph.add_node(dir_node)
+        parent_cluster = self.graph_nesting_list()[-1].get_graph()[0]
+        #parent_cluster.add_node(dir_node)
 
+        self._dir_node = dir_node
         self._graph = dir_graph
         return self._graph, self._dir_node
 

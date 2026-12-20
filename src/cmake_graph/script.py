@@ -179,6 +179,7 @@ def cmake_build_config_graph2(
     # root graph for the whole config
     print(f"rankdir={rankdir}")
     root_graph = codemodel.root_graph
+    #root_graph.set("newrank", "true")
     root_graph.set_layout(layout)
     root_graph.set_rankdir(rankdir)
     # add some space between clusters for edge routing
@@ -218,7 +219,7 @@ def cmake_build_config_graph2(
 
                 _, parent_dir_node = parent_node.get_graph()
                 ranking_edge = pydot.Edge(parent_dir_node, dir_node, style="invis")
-                parent_graph.add_edge(ranking_edge)
+                #parent_graph.add_edge(ranking_edge)
                 #root_graph.add_edge(ranking_edge)
 
             else:
@@ -278,17 +279,52 @@ def cmake_build_config_graph2(
     # let's try ranking directories by the targets inside
     # count outgoing and incoming targets wrt other directories
     # and add an invisible edge with the according weight
-    for node in codemodel_graph:
-        if not isinstance(node, Directory): continue
-        counts = count_outgoing_deps_in_dir(node)
-        dir_graph = node.get_graph()[1]
+    dir_to_dir_counts = {}
+    for directory in codemodel_graph:
+        if not isinstance(directory, Directory): continue
+        counts = count_outgoing_deps_in_dir(directory)
+        dir_to_dir_counts[directory] = counts
+
+    dir_ranking_factor = 5
+    for directory, counts in dir_to_dir_counts.items():
+        continue
+        counts = count_outgoing_deps_in_dir(directory)
+        dir_graph_node = directory.get_graph()[1]
         for other_dir, count in counts.items():
-            other_graph = other_dir.get_graph()[1]
-            ranking_edge = pydot.Edge(dir_graph, other_graph, style="invis")
-            ranking_edge.set("weight", count)
-            parent_node = node.graph_nesting_list()[-1]
+            opposite_count = dir_to_dir_counts[other_dir].get(directory, 0)
+            #print(f"dir {directory.name} to {other_dir.name} count = {count} & opposite {opposite_count}")
+            count_diff = count - opposite_count
+            if count_diff <= 0: continue
+
+            #parent_node = directory.graph_nesting_list()[-1]
+            parent_node = find_parents_of_edge(directory, other_dir)[-1]
             parent_graph = parent_node.get_graph()[0]
-            parent_graph.add_edge(ranking_edge)
+
+            dir_to_dir_dummy_name = f"dummy_{directory.name}_to_{other_dir.name}"
+            dummy_node = pydot.Node(dir_to_dir_dummy_name, style="invis", shape="point")
+            #parent_graph.add_node(dummy_node)
+
+            ranking_edge1 = pydot.Edge(dir_graph_node, dummy_node, style="invis")
+            ranking_edge1.set("weight", str(count * dir_ranking_factor * 1))
+            #parent_graph.add_edge(ranking_edge1)
+
+            other_graph = other_dir.get_graph()[1]
+            ranking_edge2 = pydot.Edge(dummy_node, other_graph, style="invis")
+            ranking_edge2.set("weight", str(count * dir_ranking_factor * 1))
+            #parent_graph.add_edge(ranking_edge2)
+
+        # also add edges between the directory node and its targets
+        # to push the rank of the target nodes
+        # and have some connection between targets and directories
+        for trg in directory.targets:
+            trg_graph = trg.get_graph()[0]
+            ranking_edge = pydot.Edge(dir_graph_node, trg_graph, style="invis")
+            ranking_edge.set("weight", dir_ranking_factor)
+            #dir_graph_cluster = directory.get_graph()[0]
+            #dir_graph_cluster.add_edge(ranking_edge)
+            parent_node = directory.graph_nesting_list()[-1]
+            parent_graph = parent_node.get_graph()[0]
+            #parent_graph.add_edge(ranking_edge)
 
     return root_graph
 
