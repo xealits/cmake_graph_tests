@@ -272,6 +272,13 @@ def cmake_build_config_graph2(
                 edge_parent_node = edge_parents[-1]
                 edge_parent_node.get_graph()[0].add_edge(edge)
 
+                # set edge minlen according to how many clusters it spans
+                n_common_parents = len(edge_parents)
+                n_uncomon_parents = len(node.graph_nesting_list()) - n_common_parents
+                n_uncomon_parents += len(dep.graph_nesting_list()) - n_common_parents
+                assert n_uncomon_parents >= 0
+                edge.set("minlen", str(1 + n_uncomon_parents))
+
         except TypeError:
             print(f"node type = {type(node)}")
             raise
