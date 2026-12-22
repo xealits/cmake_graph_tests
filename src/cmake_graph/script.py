@@ -133,10 +133,8 @@ def cmake_build_config_graph2(
     skip_types: str = "",
     skip_names: str = "",
     layout: str = GRAPHVIZ_LAYOUT_DEFAULT,
-    perproject=True,
-    frequent_deps_threshold=5,
     rankdir=RANKDIR,
-    cluster_dirs=False
+    minlen_factor=1
 ):
     skip_root_dir = True
     codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names, skip_root_dir)
@@ -277,7 +275,7 @@ def cmake_build_config_graph2(
                 n_uncomon_parents = len(node.graph_nesting_list()) - n_common_parents
                 n_uncomon_parents += len(dep.graph_nesting_list()) - n_common_parents
                 assert n_uncomon_parents >= 0
-                edge.set("minlen", str(1 + n_uncomon_parents))
+                edge.set("minlen", str(1 + n_uncomon_parents * minlen_factor))
 
         except TypeError:
             print(f"node type = {type(node)}")
@@ -408,36 +406,24 @@ def cmake_graph_cli():
     )
 
     parser.add_argument(
-        "--frequent-deps-threshold",
-        type=int,
-        default=5,
-        help=f"threshold to start embedding frequently used dependencies",
-    )
-
-    parser.add_argument(
         "--rankdir",
         type=str,
-        default="LR",
-        help=f"rankdir of the dot graph (LR, TB, BT, RL)",
+        default=RANKDIR,
+        help="rankdir of the dot graph (LR, TB, BT, RL)",
     )
 
     parser.add_argument(
-        "--no-perproject",
-        action="store_true",
-        help=f"don't merge per-project edges",
-    )
-
-    parser.add_argument(
-        "--cluster-dirs",
-        action="store_true",
-        help="try to cluster per-directory first",
+        "--minlen-factor",
+        type=int,
+        default=1,
+        help="multiplicator for the minlen slack in cross-cluster edges",
     )
 
     parser.add_argument(
         "--stylesheet",
         type=str,
         default="./dot.css",
-        help=f"the CSS stylesheet files to embed into SVG",
+        help="the CSS stylesheet files to embed into SVG",
     )
 
     args = parser.parse_args()
@@ -458,10 +444,7 @@ def cmake_graph_cli():
         skip_types=args.skip_types,
         skip_names=args.skip_names,
         layout=args.layout,
-        perproject=not args.no_perproject,
-        frequent_deps_threshold=args.frequent_deps_threshold,
         rankdir=args.rankdir,
-        cluster_dirs=args.cluster_dirs
     )
 
     insert_html_pre = ""
