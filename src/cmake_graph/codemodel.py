@@ -5,6 +5,13 @@ from itertools import combinations
 from collections import defaultdict
 import logging
 import re
+from enum import Enum
+
+
+class TargetHubType(Enum):
+    INTERNAL = 0
+    TARGET_LIKE = 1
+    SOURCE_LIKE = 2
 
 
 def find_common_parents(parents_a, parents_b):
@@ -44,7 +51,7 @@ def my_groupby(iterable, key_func=None, val_func=None):
 class TargetHub:
     hub_counter = 0
 
-    def __init__(self, sources, targets_and_hubs, parent = None):
+    def __init__(self, sources, targets_and_hubs, parent = None, hub_type = None):
         def find_targets_by_attr(targets_and_hubs, attr_name):
             found_targets = set()
             for t_or_h in targets_and_hubs:
@@ -57,6 +64,8 @@ class TargetHub:
                 found_targets.update(nested_targets)
             return found_targets
 
+        assert isinstance(hub_type, TargetHubType)
+        self.hub_type = hub_type
         self.sources = find_targets_by_attr(sources, "sources")
         self.targets = find_targets_by_attr(targets_and_hubs, "targets")
         self.all_sources = self.sources
@@ -960,16 +969,27 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         # still, the shared edges are found by common targets
         candidates = set()
         for u, v in combinations(active_sources, 2):
-            target_like = False
-            if u in consider_cluster_nodes and v in consider_cluster_nodes:
-                shared = frozenset(node_edges[u] & node_edges[v])
-                target_like = False
-            else:
-                shared = frozenset(node_edges[u] & node_edges[v] & consider_cluster_nodes)
-                target_like = True
+            hub_type = None
+            shared = frozenset(node_edges[u] & node_edges[v])
+            shared_inside = frozenset(shared & consider_cluster_nodes)
+            shared_outside = frozenset(shared - consider_cluster_nodes)
+            both_nodes_inside = u in consider_cluster_nodes and v in consider_cluster_nodes
+            both_nodes_outside = u not in consider_cluster_nodes and v not in consider_cluster_nodes
 
-            if len(shared) >= 2:
-                candidates.add((target_like, shared))
+            if both_nodes_inside and len(shared_inside) >= 2:
+                candidates.add((TargetHubType.INTERNAL, shared_inside))
+
+            if both_nodes_outside and len(shared_inside) >= 2:
+                #shared = frozenset(node_edges[u] & node_edges[v] & consider_cluster_nodes)
+                #target_like = True
+                #hub_type = TargetHubType.TARGET_LIKE
+                candidates.add((TargetHubType.TARGET_LIKE, shared_inside))
+
+            if both_nodes_inside and len(shared_outside) >= 2:
+                candidates.add((TargetHubType.SOURCE_LIKE, shared_outside))
+
+            #if len(shared) >= 2:
+            #    candidates.add((hub_type, shared))
 
         if not candidates:
             break
@@ -978,15 +998,23 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         best_savings = 0
         best_sources = None
         best_targets = None
+        best_hub_type = None
 
-        for target_like, target_subset in candidates:
+        for hub_type, target_subset in candidates:
             # Find all nodes that connect to every target in target_subset
-            if target_like:
+            matching_sources = set()
+            if hub_type is TargetHubType.INTERNAL:
+                matching_sources = {
+                    u for u in consider_cluster_nodes if target_subset.issubset(node_edges[u])
+                }
+
+            elif hub_type is TargetHubType.TARGET_LIKE:
                 matching_sources = {
                     u for u in active_sources if target_subset.issubset(node_edges[u])
                 }
 
             else:
+                assert hub_type is TargetHubType.SOURCE_LIKE
                 matching_sources = {
                     u for u in consider_cluster_nodes if target_subset.issubset(node_edges[u])
                 }
@@ -999,13 +1027,14 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
                 best_savings = savings
                 best_sources = matching_sources
                 best_targets = target_subset
+                best_hub_type = hub_type
 
         # 3. Stop if no compression reduces edge count
         if best_savings <= 0:
             break
 
         # 4. Create new hub node and rewrite edges
-        hub_node = TargetHub(best_sources, best_targets, parent=cluster)
+        hub_node = TargetHub(best_sources, best_targets, parent=cluster, hub_type=best_hub_type)
         new_hubs.add(hub_node)
         add_hub_node_to_edges(node_edges, hub_node, best_sources, best_targets)
 
