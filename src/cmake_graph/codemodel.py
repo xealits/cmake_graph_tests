@@ -956,37 +956,36 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
         # and it will generate a different graph on each run
 
         #active_sources = [u for u, targets in node_edges.items() if len(targets) >= 2]
-        active_sources = []
+        active_sources_inside = []
+        active_sources_outside = []
         for source, targets in node_edges.items():
             if source in consider_cluster_nodes and len(targets) >= 2:
-                active_sources.append(source)
+                active_sources_inside.append(source)
 
             if source not in consider_cluster_nodes:
                 targets_in_cluster = targets & consider_cluster_nodes
                 if len(targets_in_cluster) >= 2:
-                    active_sources.append(source)
+                    active_sources_outside.append(source)
 
         # still, the shared edges are found by common targets
         candidates = set()
-        for u, v in combinations(active_sources, 2):
-            hub_type = None
+        for u, v in combinations(active_sources_inside, 2):
             shared = frozenset(node_edges[u] & node_edges[v])
             shared_inside = frozenset(shared & consider_cluster_nodes)
             shared_outside = frozenset(shared - consider_cluster_nodes)
-            both_nodes_inside = u in consider_cluster_nodes and v in consider_cluster_nodes
-            both_nodes_outside = u not in consider_cluster_nodes and v not in consider_cluster_nodes
 
-            if both_nodes_inside and len(shared_inside) >= 2:
+            if len(shared_inside) >= 2:
                 candidates.add((TargetHubType.INTERNAL, shared_inside))
 
-            if both_nodes_outside and len(shared_inside) >= 2:
-                #shared = frozenset(node_edges[u] & node_edges[v] & consider_cluster_nodes)
-                #target_like = True
-                #hub_type = TargetHubType.TARGET_LIKE
-                candidates.add((TargetHubType.TARGET_LIKE, shared_inside))
-
-            if both_nodes_inside and len(shared_outside) >= 2:
+            if len(shared_outside) >= 2:
                 candidates.add((TargetHubType.SOURCE_LIKE, shared_outside))
+
+        for u, v in combinations(active_sources_outside, 2):
+            shared = frozenset(node_edges[u] & node_edges[v])
+            shared_inside = frozenset(shared & consider_cluster_nodes)
+
+            if len(shared_inside) >= 2:
+                candidates.add((TargetHubType.TARGET_LIKE, shared_inside))
 
             #if len(shared) >= 2:
             #    candidates.add((hub_type, shared))
@@ -1005,18 +1004,18 @@ def compression_within_cluster(cluster, node_edges) -> 'set(TargetHub)':
             matching_sources = set()
             if hub_type is TargetHubType.INTERNAL:
                 matching_sources = {
-                    u for u in consider_cluster_nodes if target_subset.issubset(node_edges[u])
+                    u for u in active_sources_inside if target_subset.issubset(node_edges[u])
                 }
 
             elif hub_type is TargetHubType.TARGET_LIKE:
                 matching_sources = {
-                    u for u in active_sources if target_subset.issubset(node_edges[u])
+                    u for u in active_sources_outside if target_subset.issubset(node_edges[u])
                 }
 
             else:
                 assert hub_type is TargetHubType.SOURCE_LIKE
                 matching_sources = {
-                    u for u in consider_cluster_nodes if target_subset.issubset(node_edges[u])
+                    u for u in active_sources_inside if target_subset.issubset(node_edges[u])
                 }
 
             n = len(matching_sources)
