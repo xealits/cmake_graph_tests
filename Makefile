@@ -6,6 +6,7 @@ clone:
 	git clone --recursive git@github.com:mfem/mfem.git temp/mfem
 	git clone --recursive git@github.com:LBANN/lbann.git temp/lbann
 	git clone --recursive git@github.com:llnl/ddcMD.git temp/ddcMD
+	git clone --recursive https://gitlab.cern.ch/Yarr/Yarr.git temp/Yarr
 
 configure:
 	# write the CMake File API queries first
@@ -15,12 +16,15 @@ configure:
 	mkdir -p temp/mfem/build/
 	mkdir -p temp/lbann/build/
 	mkdir -p temp/ddcMD/build/
+	mkdir -p temp/Yarr/build/
+	#
 	cmake_graph setup -B temp/abseil-cpp/build
 	cmake_graph setup -B temp/rocksdb/build
 	cmake_graph setup -B temp/cmake/build
 	cmake_graph setup -B temp/mfem/build
 	cmake_graph setup -B temp/lbann/build
 	cmake_graph setup -B temp/ddcMD/build
+	cmake_graph setup -B temp/Yarr/build
 	# then configure the projects
 	cmake -S temp/abseil-cpp -B temp/abseil-cpp/build
 	cmake -S temp/rocksdb -B temp/rocksdb/build
@@ -63,6 +67,10 @@ configure:
 	cmake -S temp/ddcMD -B temp/ddcMD/build
 	# depends on MPI FFTW
 	# sudo apt install libfftw3-dev libopenmpi-dev openmpi-bin nvidia-cuda-toolkit
+	cmake -S temp/Yarr -B temp/Yarr/build -DYARR_CONTROLLERS_TO_BUILD=all -DYARR_FRONT_ENDS_TO_BUILD=all
+	# depends on Boost:
+	# sudo apt install libboost-all-dev
+	# also complains about no FELIX, and that FELIX cannot be built with GCC version < 15
 
 configure_clear:
 	rm -rf temp/abseil-cpp/build/ temp/cmake/build/ temp/rocksdb/build
@@ -82,6 +90,8 @@ plots:
 	mv targetgraph-.svg targetgraph-_lbann.svg
 	cmake_graph graph -B temp/ddcMD/build
 	mv targetgraph-Release.svg targetgraph-Release_ddcMD.svg
+	cmake_graph graph -B temp/Yarr/build
+	mv targetgraph-.svg targetgraph-_Yarr.svg
 
 copy:
 	#cp targetgraph-Release.svg examples/targetgraph-Release_cmake_template.svg
