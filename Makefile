@@ -1,4 +1,4 @@
-clone:
+clone: clone_blender clone_medusa clone_freecad clone_gtest
 	mkdir temp
 	git clone --recursive git@github.com:abseil/abseil-cpp.git temp/abseil-cpp
 	git clone --recursive git@github.com:meta/rocksdb.git temp/rocksdb
@@ -8,32 +8,106 @@ clone:
 	git clone --recursive git@github.com:llnl/ddcMD.git temp/ddcMD
 	git clone --recursive https://gitlab.cern.ch/Yarr/Yarr.git temp/Yarr
 
-configure:
-	# write the CMake File API queries first
-	mkdir -p temp/abseil-cpp/build/
-	mkdir -p temp/rocksdb/build/
-	mkdir -p temp/cmake/build/
-	mkdir -p temp/mfem/build/
+clone_blender:
+	git clone --recursive https://projects.blender.org/blender/blender.git temp/blender
+	cd temp/blender
+	git lfs pull
+	cd -
+
+clone_medusa:
+	git clone --recursive git@github.com:wisk/medusa.git temp/medusa
+
+clone_freecad:
+	git clone --recursive git@github.com:FreeCAD/FreeCAD.git temp/freecad
+
+clone_gtest:
+	git clone --recursive git@github.com:google/googletest.git temp/gtest
+
+# blender makes a good graph
+configure_blender:
+	mkdir -p temp/blender/build/
+	cmake_graph setup -B temp/blender/build
+	# cmake -S temp/blender -B temp/blender/build
+	# Detected incomplete startup blend, likely due to missing Git LFS checkout.
+	# sudo apt install git-lfs
+	# cd temp/blender
+	# git lfs pull
+	# also:
+	# The minimum supported version of GCC is 14.0.0, found C compiler: 13.3.0
+	# JPEG library is missing
+	# for dependencies, run from the temp/blender directory:
+	# ./build_files/linux/install_linux_packages.py
+	# it asks for sudo access to update packages info - you can just run apt
+	# JPEG is still missing
+	# cd temp/blender
+	# make update
+	# Configuring done (13.3s)
+	# excellent
+	CC=clang CXX=clang++ cmake -S temp/blender -B temp/blender/build
+
+# medusa makes a very simple graph
+configure_medusa:
+	mkdir -p temp/medusa/build/
+	cmake_graph setup -B temp/medusa/build
+	#cmake -S temp/medusa -B temp/medusa/build
+	# "Found Boost" but it also depends on fmt
+	# apt install libfmt-dev
+	# and "PEGTL"? tao-pegtl-dev
+	# README says:
+	# Medusa requires the following libraries:
+	# boost >= 1.55 (system, filesystem, thread, date_time),
+	# OGDF (required git), and Qt5 >= 5.2 for the GUI.
+	# You also need CMake for compilation and a C++11 compiler (VS2015 update 2 on Windows).
+	# Git is optional but allows to clone remote repository for specific features,
+	# see Compilation/Options.
+	# I am ignoring the OGDF bit, and just re-running the CMake configure step.
+	# libsqlite3-dev
+	# patched src/db/sqlite3/CMakeLists.txt to use pkg_check_modules
+	# and it configures
+	# something (pybind11?) warning-asks for LLVM_ROOT
+	CC=clang CXX=clang++ cmake -S temp/medusa -B temp/medusa/build
+
+# hard to configure but the graph is great
+# it is like abseil but more structured
+configure_freecad:
+	mkdir -p temp/freecad/build/
+	cmake_graph setup -B temp/freecad/build
+	CC=clang CXX=clang++ cmake -S temp/freecad -B temp/freecad/build
+	# warns about missing doxygen
+	# errors on no yaml-cpp
+	# sudo apt install libyaml-cpp-dev doxygen
+	# and no Qt6
+	# sudo apt install qt6-base-dev
+	# XercesC
+	# lets try libxmltooling-dev - works
+	# OCC apt install "libocct-*-dev"
+	# VTK libvtk9-dev
+	# all heavy stuff
+	# libmedc-dev
+	# huh, SWIG
+	# Qt6 is found but it set Qt6_FOUND to FALSE so package "Qt6" is considered to be NOT FOUND.
+	# Reason given by package:
+	# Failed to find required Qt component "LinguistTools".
+	# apt install qt6-l10n-tools
+	# no, it is shipped in qt6-tools-dev
+	# SvgWidgets qt6-svg-dev
+	# HarfBuzz apt install libharfbuzz-dev
+	# I have OpenGL already. It complains about no PySide6, and no Shiboken6, etc.
+	# LARK
+	# not apt install python3-lark
+	# pip install lark - it is in venv
+	# now gtest libgtest-dev
+	# and libgmock-dev
+
+configure_gtest:
+	mkdir -p temp/gtest/build/
+	cmake_graph setup -B temp/gtest/build
+	CC=clang CXX=clang++ cmake -S temp/gtest -B temp/gtest/build
+
+# LBANN is not worth the effort - it produces a very simple graph
+configure_lbann:
 	mkdir -p temp/lbann/build/
-	mkdir -p temp/ddcMD/build/
-	mkdir -p temp/Yarr/build/
-	#
-	cmake_graph setup -B temp/abseil-cpp/build
-	cmake_graph setup -B temp/rocksdb/build
-	cmake_graph setup -B temp/cmake/build
-	cmake_graph setup -B temp/mfem/build
 	cmake_graph setup -B temp/lbann/build
-	cmake_graph setup -B temp/ddcMD/build
-	cmake_graph setup -B temp/Yarr/build
-	# then configure the projects
-	cmake -S temp/abseil-cpp -B temp/abseil-cpp/build
-	cmake -S temp/rocksdb -B temp/rocksdb/build
-	# cmake dependencies:
-	# run their ./bootstrap
-	# or
-	# apt install libssl-dev libgflags-dev
-	cmake -S temp/cmake -B temp/cmake/build
-	cmake -S temp/mfem -B temp/mfem/build
 	#cmake -S temp/lbann -B temp/lbann/build -DCMAKE_PREFIX_PATH=$(python -c "import torch;print(torch.utils.cmake_prefix_path)")
 	# FindTorch
 	# https://docs.pytorch.org/cppdocs/installing.html
@@ -63,14 +137,45 @@ configure:
 	# temp/lbann/src/lbannv2/CMakeLists.txt adds python directory on SKBUILD variable
 	# this works:
 	cmake -S temp/lbann -B temp/lbann/build -DCMAKE_PREFIX_PATH=$(python -c "import torch;print(torch.utils.cmake_prefix_path)") -DSKBUILD=ON
-	#
-	cmake -S temp/ddcMD -B temp/ddcMD/build
-	# depends on MPI FFTW
-	# sudo apt install libfftw3-dev libopenmpi-dev openmpi-bin nvidia-cuda-toolkit
+
+# mfem is easy to configure and produces a good graph
+configure_mfem:
+	mkdir -p temp/mfem/build/
+	cmake_graph setup -B temp/mfem/build
+	cmake -S temp/mfem -B temp/mfem/build
+
+# boost dependency, good graph
+configure_yarr:
+	mkdir -p temp/Yarr/build/
+	cmake_graph setup -B temp/Yarr/build
 	cmake -S temp/Yarr -B temp/Yarr/build -DYARR_CONTROLLERS_TO_BUILD=all -DYARR_FRONT_ENDS_TO_BUILD=all
 	# depends on Boost:
 	# sudo apt install libboost-all-dev
 	# also complains about no FELIX, and that FELIX cannot be built with GCC version < 15
+
+configure: configure_blender configure_mfem configure_yarr configure_medusa configure_freecad configure_gtest
+	# write the CMake File API queries first
+	mkdir -p temp/abseil-cpp/build/
+	mkdir -p temp/rocksdb/build/
+	mkdir -p temp/cmake/build/
+	mkdir -p temp/ddcMD/build/
+	#
+	cmake_graph setup -B temp/abseil-cpp/build
+	cmake_graph setup -B temp/rocksdb/build
+	cmake_graph setup -B temp/cmake/build
+	cmake_graph setup -B temp/ddcMD/build
+	# then configure the projects
+	cmake -S temp/abseil-cpp -B temp/abseil-cpp/build
+	cmake -S temp/rocksdb -B temp/rocksdb/build
+	# cmake dependencies:
+	# run their ./bootstrap
+	# or
+	# apt install libssl-dev libgflags-dev
+	cmake -S temp/cmake -B temp/cmake/build
+	#
+	cmake -S temp/ddcMD -B temp/ddcMD/build
+	# depends on MPI FFTW
+	# sudo apt install libfftw3-dev libopenmpi-dev openmpi-bin nvidia-cuda-toolkit
 
 configure_clear:
 	rm -rf temp/abseil-cpp/build/ temp/cmake/build/ temp/rocksdb/build
@@ -92,6 +197,14 @@ plots:
 	mv targetgraph-Release.svg targetgraph-Release_ddcMD.svg
 	cmake_graph graph -B temp/Yarr/build
 	mv targetgraph-.svg targetgraph-_Yarr.svg
+	cmake_graph graph -B temp/blender/build
+	mv targetgraph-Release.svg targetgraph-Release_blender.svg
+	cmake_graph graph -B temp/medusa/build
+	mv targetgraph-.svg targetgraph-_medusa.svg
+	cmake_graph graph -B temp/freecad/build
+	mv targetgraph-Release.svg targetgraph-Release_freecad.svg
+	cmake_graph graph -B temp/gtest/build
+	mv targetgraph-.svg targetgraph-_gtest.svg
 
 copy:
 	#cp targetgraph-Release.svg examples/targetgraph-Release_cmake_template.svg
