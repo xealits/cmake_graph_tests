@@ -1,4 +1,4 @@
-clone: clone_blender clone_medusa clone_freecad clone_gtest
+clone: clone_blender clone_medusa clone_freecad clone_gtest clone_nng clone_nlohman_json
 	mkdir temp
 	git clone --recursive git@github.com:abseil/abseil-cpp.git temp/abseil-cpp
 	git clone --recursive git@github.com:meta/rocksdb.git temp/rocksdb
@@ -7,6 +7,13 @@ clone: clone_blender clone_medusa clone_freecad clone_gtest
 	git clone --recursive git@github.com:LBANN/lbann.git temp/lbann
 	git clone --recursive git@github.com:llnl/ddcMD.git temp/ddcMD
 	git clone --recursive https://gitlab.cern.ch/Yarr/Yarr.git temp/Yarr
+	git clone --recursive git@github.com:darktable-org/darktable.git temp/darktable
+	git clone --recursive git@github.com:nanomq/nanomq.git temp/nanomq
+	git clone --recursive git@github.com:rr-debugger/rr.git temp/rr
+	git clone --recursive git@github.com:GreycLab/gmic.git temp/gmic
+	git clone --recursive git@github.com:libarchive/libarchive.git temp/libarchive
+	git clone --recursive git@github.com:capnproto/capnproto.git temp/capnproto
+	git clone --recursive git@github.com:ogdf/ogdf.git temp/ogdf
 
 clone_blender:
 	git clone --recursive https://projects.blender.org/blender/blender.git temp/blender
@@ -22,6 +29,12 @@ clone_freecad:
 
 clone_gtest:
 	git clone --recursive git@github.com:google/googletest.git temp/gtest
+
+clone_nng:
+	git clone --recursive git@github.com:nanomsg/nng.git temp/nng
+
+clone_nlohman_json:
+	git clone --recursive git@github.com:nlohmann/json.git temp/nlohman_json
 
 # blender makes a good graph
 configure_blender:
@@ -153,6 +166,55 @@ configure_yarr:
 	# sudo apt install libboost-all-dev
 	# also complains about no FELIX, and that FELIX cannot be built with GCC version < 15
 
+configure_nng:
+	mkdir -p temp/nng/build/
+	cmake_graph setup -B temp/nng/build
+	cmake -S temp/nng -B temp/nng/build
+
+configure_nanomq:
+	mkdir -p temp/nanomq/build/
+	cmake_graph setup -B temp/nanomq/build
+	cmake -S temp/nanomq -B temp/nanomq/build
+
+configure_nlohman_json:
+	mkdir -p temp/nlohman_json/build/
+	cmake_graph setup -B temp/nlohman_json/build
+	cmake -S temp/nlohman_json -B temp/nlohman_json/build
+
+configure_darktable:
+	mkdir -p temp/darktable/build/
+	cmake_graph setup -B temp/darktable/build
+	cmake -S temp/darktable -B temp/darktable/build
+
+configure_rr:
+	mkdir -p temp/rr/build/
+	cmake_graph setup -B temp/rr/build
+	cmake -S temp/rr -B temp/rr/build -Ddisable32bit=ON
+
+configure_gmic:
+	mkdir -p temp/gmic/build/
+	cmake_graph setup -B temp/gmic/build
+	cmake -S temp/gmic -B temp/gmic/build
+
+configure_libarchive:
+	mkdir -p temp/libarchive/build/
+	cmake_graph setup -B temp/libarchive/build
+	cmake -S temp/libarchive -B temp/libarchive/build
+
+configure_capnproto:
+	mkdir -p temp/capnproto/build/
+	cmake_graph setup -B temp/capnproto/build
+	# Requires a C++23 compiler and standard library.
+	# but it is a C++23 compiler
+	# Looking for C++ include print - not found
+	# ...
+	CC=gcc-14 CXX=g++-14 cmake -S temp/capnproto -B temp/capnproto/build
+
+configure_ogdf:
+	mkdir -p temp/ogdf/build/
+	cmake_graph setup -B temp/ogdf/build
+	cmake -S temp/ogdf -B temp/ogdf/build
+
 configure: configure_blender configure_mfem configure_yarr configure_medusa configure_freecad configure_gtest
 	# write the CMake File API queries first
 	mkdir -p temp/abseil-cpp/build/
@@ -205,6 +267,29 @@ plots:
 	mv targetgraph-Release.svg targetgraph-Release_freecad.svg
 	cmake_graph graph -B temp/gtest/build
 	mv targetgraph-.svg targetgraph-_gtest.svg
+	cmake_graph graph -B temp/nng/build
+	mv targetgraph-.svg targetgraph-_nng.svg
+	cmake_graph graph -B temp/nanomq/build --skip-names '.*_test$' --skip-directories "nng/tests"
+	mv targetgraph-.svg targetgraph-_nanomq.svg
+	cmake_graph graph -B temp/nlohman_json/build --skip-names "^test" --skip-types UTILITY
+	mv targetgraph-.svg targetgraph-_nlohman_json.svg
+	cmake_graph graph -B temp/darktable/build
+	mv targetgraph-RelWithDebInfo.svg targetgraph-RelWithDebInfo_darktable.svg
+	# rr has a UTILITY target Generated
+	# which makes a 18071 chars long line because of a very long CSS class
+	# dot errors to dump an SVG from that:
+	# syntax error in line 368 scanning a quoted string (missing endquote? longer than 16384?)
+	# and the graph is bad, it's like their CMakeLists is generated or something like that
+	#cmake_graph graph -B temp/rr/build --skip-types UTILITY
+	#mv targetgraph-Debug.svg targetgraph-Debug_rr.svg
+	cmake_graph graph -B temp/gmic/build
+	mv targetgraph-Release.svg targetgraph-Release_gmic.svg
+	cmake_graph graph -B temp/libarchive/build
+	mv targetgraph-Debug.svg targetgraph-Debug_libarchive.svg
+	cmake_graph graph -B temp/capnproto/build
+	mv targetgraph-.svg targetgraph-_capnproto.svg
+	cmake_graph graph -B temp/ogdf/build
+	mv targetgraph-Release.svg targetgraph-Release_ogdf.svg
 
 copy:
 	#cp targetgraph-Release.svg examples/targetgraph-Release_cmake_template.svg

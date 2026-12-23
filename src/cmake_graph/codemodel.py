@@ -450,8 +450,9 @@ class Directory:
 class Target:
     codemodel_type = "target"
 
-    def __init__(self, target_codemodel, reply_dir):
+    def __init__(self, codemodel_json, target_codemodel, reply_dir):
         # codemodel info
+        self._codemodel = codemodel_json
         self._target_codemodel = target_codemodel
         self._skip_root_dir = False
 
@@ -500,6 +501,11 @@ class Target:
 
     def update_targets(self, targets_and_hubs):
         pass
+
+    def dir_name(self):
+        dir_ind = self.directoryIndex
+        dir_json = self._codemodel["directories"][dir_ind]
+        return dir_json["source"]
 
     def __getattr__(self, attr_name):
         res = self._target_codemodel.get(attr_name)
@@ -660,21 +666,28 @@ class Target:
 
 
 class CodemodelConfig:
-    def __init__(self, codemodel_dir, cfg, skip_types="", skip_names="", skip_root_dir = False):
+    def __init__(self, codemodel_dir, cfg, skip_types="", skip_names="", skip_dirs="", skip_root_dir = False):
         self.projects = [Project(pr) for pr in cfg["projects"]]
         self.directories = [Directory(dmodel, codemodel_dir) for dmodel in cfg["directories"]]
-        self.targets = [Target(tmodel, codemodel_dir) for tmodel in cfg["targets"]]
+        self.targets = [Target(cfg, tmodel, codemodel_dir) for tmodel in cfg["targets"]]
         self.config = cfg
         self.skip_root_dir = skip_root_dir
 
         def filter_target(trg):
+            assert isinstance(trg, Target)
             t_name = trg.name
             t_type = trg.type
+            t_dir = trg.dir_name()
 
             if skip_types and re.match(skip_types, t_type):
                 return False
 
+            #if "_test" in skip_names:
+            #    print(f"{t_name} {skip_names} {re.match(skip_names, t_name)}")
             if skip_names and re.match(skip_names, t_name):
+                return False
+
+            if skip_dirs and re.match(skip_dirs, t_dir):
                 return False
 
             return True

@@ -132,12 +132,13 @@ def cmake_build_config_graph2(
     reply_dir: str,
     skip_types: str = "",
     skip_names: str = "",
+    skip_dirs: str = "",
     layout: str = GRAPHVIZ_LAYOUT_DEFAULT,
     rankdir=RANKDIR,
     minlen_factor=1
 ):
     skip_root_dir = True
-    codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names, skip_root_dir)
+    codemodel = CodemodelConfig(reply_dir, cfg, skip_types, skip_names, skip_dirs, skip_root_dir)
 
     # graph is the {node: {edges}} dictionary
     # for the whole codemodel config
@@ -391,11 +392,19 @@ def cmake_graph_cli():
         default="",
         help="skip targets with types which match the regexp",
     )
+
     parser.add_argument(
         "--skip-names",
         type=str,
         default="",
         help="skip targets with names which match the regexp",
+    )
+
+    parser.add_argument(
+        "--skip-directories",
+        type=str,
+        default="",
+        help="skip targets from directories that match the regexp",
     )
 
     parser.add_argument(
@@ -443,9 +452,23 @@ def cmake_graph_cli():
         reply_dir,
         skip_types=args.skip_types,
         skip_names=args.skip_names,
+        skip_dirs=args.skip_directories,
         layout=args.layout,
         rankdir=args.rankdir,
     )
+
+    # add conditions to the graph label
+    comline_labels = []
+    if args.skip_types or args.skip_names or args.skip_directories:
+
+        if args.skip_types:
+            comline_labels.append(f"--skip-types={args.skip_types}")
+
+        if args.skip_names:
+            comline_labels.append(f"--skip-names={args.skip_names}")
+
+        if args.skip_directories:
+            comline_labels.append(f"--skip-dirs={args.skip_directories}")
 
     insert_html_pre = ""
     if isfile(args.stylesheet):
@@ -459,6 +482,13 @@ def cmake_graph_cli():
         insert_html_post += f"<script><![CDATA[\n{f.read()}\n]]></script>"
 
     for graph in all_cfg_graphs:
+        original_label = graph.get("label")
+        if original_label is None:
+            original_label = ""
+        else:
+            original_label += "\n"
+
+        graph.set("label", original_label + "\n".join(comline_labels))
         graph.write_raw(f"{graph.get_name()}.dot")
 
         # graph.write_svg(f"{graph.get_name()}.svg")
