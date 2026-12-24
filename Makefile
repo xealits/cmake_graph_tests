@@ -246,7 +246,11 @@ plot_cmake:
 	cmake_graph graph -B temp/cmake/build --skip-types UTILITY --minlen-factor 2
 	mv targetgraph-.svg targetgraph-_cmake.svg
 
-plots: plot_cmake
+plot_nlohman_json:
+	cmake_graph graph -B temp/nlohman_json/build --skip-names "^test-" --skip-types UTILITY
+	mv targetgraph-.svg targetgraph-_nlohman_json.svg
+
+plots: plot_cmake plot_nlohman_json
 	# the Python scripts call graphviz dot to make the SVG plots
 	# apt install graphviz
 	#cmake_graph graph -B tryouts/cmake_template/build --skip-types UTILITY --skip-names test_ --frequent-deps-threshold 3
@@ -274,8 +278,6 @@ plots: plot_cmake
 	mv targetgraph-.svg targetgraph-_nng.svg
 	cmake_graph graph -B temp/nanomq/build --skip-names '.*_test$$' --skip-directories "nng/tests"
 	mv targetgraph-.svg targetgraph-_nanomq.svg
-	cmake_graph graph -B temp/nlohman_json/build --skip-names "^test" --skip-types UTILITY
-	mv targetgraph-.svg targetgraph-_nlohman_json.svg
 	cmake_graph graph -B temp/darktable/build
 	mv targetgraph-RelWithDebInfo.svg targetgraph-RelWithDebInfo_darktable.svg
 	# rr has a UTILITY target Generated
