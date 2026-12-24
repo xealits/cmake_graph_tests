@@ -10,6 +10,7 @@ import pydot
 from collections import defaultdict
 import re
 from math import log
+import subprocess
 
 from cmake_graph.codemodel import CodemodelConfig, make_codemodel_node_edges, compression_within_cluster, Target, TargetHub, Project, Directory, find_parents_of_edge
 
@@ -34,6 +35,26 @@ node_shapes.update(
         "UTILITY": "note",
     }
 )
+
+
+def get_git_info(path, command_list) -> str | None:
+    try:
+        result = subprocess.run(
+            command_list,
+            capture_output=True, text=True, check=True
+        )
+        return result.stdout.strip()
+    except subprocess.CalledProcessError:
+        return None
+
+
+def get_git_head_commit(path) -> str | None:
+    return get_git_info(path, ["git", "-C", path, "rev-parse", "HEAD"])
+
+
+def get_git_origin_url(path) -> str | None:
+    cmd = ["git", "-C", path, "remote", "get-url", "origin"]
+    return get_git_info(path, cmd)
 
 
 def cmake_api_setup_query(build_dir: str):
@@ -473,6 +494,14 @@ def cmake_graph_cli():
 
         if args.skip_directories:
             comline_labels.append(f"--skip-dirs={args.skip_directories}")
+
+    git_hash = get_git_head_commit(args.build)
+    if git_hash is not None:
+        comline_labels.append(f"Git commit={git_hash}")
+
+    git_origin_url = get_git_origin_url(args.build)
+    if git_origin_url is not None:
+        comline_labels.append(f"Git remote origin URL={git_origin_url}")
 
     insert_html_pre = ""
     if isfile(args.stylesheet):
