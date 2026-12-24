@@ -242,13 +242,16 @@ configure: configure_blender configure_mfem configure_yarr configure_medusa conf
 configure_clear:
 	rm -rf temp/abseil-cpp/build/ temp/cmake/build/ temp/rocksdb/build
 
-plots:
+plot_cmake:
+	cmake_graph graph -B temp/cmake/build --skip-types UTILITY --minlen-factor 2
+	mv targetgraph-.svg targetgraph-_cmake.svg
+
+plots: plot_cmake
 	# the Python scripts call graphviz dot to make the SVG plots
 	# apt install graphviz
 	#cmake_graph graph -B tryouts/cmake_template/build --skip-types UTILITY --skip-names test_ --frequent-deps-threshold 3
-	cmake_graph graph -B temp/cmake/build --skip-types UTILITY --minlen-factor 2
-	mv targetgraph-.svg targetgraph-_cmake.svg
 	cmake_graph graph -B temp/rocksdb//build --skip-types UTILITY --skip-names "rocksdb_check|.*test.*"
+	mv targetgraph-Debug.svg targetgraph-Debug_rocksdb.svg
 	cmake_graph graph -B temp/abseil-cpp/build --skip-types UTILITY --minlen-factor 5
 	mv targetgraph-.svg targetgraph-_abseil.svg
 	cmake_graph graph -B temp/mfem/build
@@ -261,7 +264,7 @@ plots:
 	mv targetgraph-.svg targetgraph-_Yarr.svg
 	cmake_graph graph -B temp/blender/build
 	mv targetgraph-Release.svg targetgraph-Release_blender.svg
-	cmake_graph graph -B temp/medusa/build
+	cmake_graph graph -B temp/medusa/build --skip-names "test_.*"
 	mv targetgraph-.svg targetgraph-_medusa.svg
 	cmake_graph graph -B temp/freecad/build
 	mv targetgraph-Release.svg targetgraph-Release_freecad.svg
