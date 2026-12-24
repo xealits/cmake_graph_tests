@@ -9,12 +9,12 @@ The graph should provide a rough but sufficiently informative overview of the
 project, so that an experienced CMake user can get acquainted with a new project
 as easily as possible.
 
-As a representative example, a graph of the targets in [CMake](https://github.com/Kitware/CMake/)
+See the project [Gallery](https://github.com/xealits/cmake_codemodel_graphs/wiki/Gallery)
+on GitHub for the example graphs.
+The graph of [CMake](https://github.com/Kitware/CMake/)
 looks like this:
 
 ![Graph of targets in cmake](./examples/targetgraph-_cmake.svg)
-
-See more in the project [Gallery](https://github.com/xealits/cmake_codemodel_graphs/wiki/Gallery) on GitHub.
 
 The tool is still in prototyping. The current workflow looks like this:
 ```shell
@@ -34,5 +34,5 @@ git clone ...git myproject/
 cmake -P codemodel_graphs -S myproject -B myproject/build -DCMAKE_...
 ```
 
-A proper organisation of the project is coming,
+A proper organisation of the project is coming
 once the UI and the main features are settled.
