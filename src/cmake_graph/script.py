@@ -202,6 +202,10 @@ def cmake_build_config_graph2(
             parent_graph, _ = parent_node.get_graph()
 
         try:
+            if isinstance(node, Target):
+                node_graph = node.get_graph()[0]
+                node_graph.set_shape(node_shapes[node.type])
+
             if isinstance(node, (Target, TargetHub)):
                 parent_graph.add_node(node.get_graph()[0])
                 #if isinstance(node, TargetHub):

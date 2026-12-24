@@ -269,7 +269,7 @@ plots:
 	mv targetgraph-.svg targetgraph-_gtest.svg
 	cmake_graph graph -B temp/nng/build
 	mv targetgraph-.svg targetgraph-_nng.svg
-	cmake_graph graph -B temp/nanomq/build --skip-names '.*_test$' --skip-directories "nng/tests"
+	cmake_graph graph -B temp/nanomq/build --skip-names '.*_test$$' --skip-directories "nng/tests"
 	mv targetgraph-.svg targetgraph-_nanomq.svg
 	cmake_graph graph -B temp/nlohman_json/build --skip-names "^test" --skip-types UTILITY
 	mv targetgraph-.svg targetgraph-_nlohman_json.svg
