@@ -243,7 +243,7 @@ configure_clear:
 	rm -rf temp/abseil-cpp/build/ temp/cmake/build/ temp/rocksdb/build
 
 plot_cmake:
-	cmake_graph graph -B temp/cmake/build --skip-types UTILITY --minlen-factor 2
+	cmake_graph graph -B temp/cmake/build --skip-types UTILITY
 	mv targetgraph-.svg targetgraph-_cmake.svg
 
 plot_nlohman_json:

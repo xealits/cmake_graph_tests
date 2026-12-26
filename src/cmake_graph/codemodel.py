@@ -9,9 +9,13 @@ from enum import Enum
 
 
 class TargetHubType(Enum):
-    INTERNAL = 0
-    TARGET_LIKE = 1
-    SOURCE_LIKE = 2
+    INTERNAL = (0, "⬌")
+    TARGET_LIKE = (1, "⬇")
+    SOURCE_LIKE = (2, "⬆")
+
+    def __init__(self, value, symbol):
+        self._value_ = value
+        self.symbol = symbol
 
 
 def find_common_parents(parents_a, parents_b):
@@ -134,7 +138,7 @@ class TargetHub:
         targets_names = [f"{trg.get_graph()[0].get_name()} {trg.codemodel_type}" for trg in self.all_targets]
         tooltip_msg = f"targets:\n{'\n'.join(targets_names)}"
 
-        label = f"{self.name}\n"
+        label = f"{self.name} {self.hub_type.symbol}\n"
         label += "set of" + \
             f" {len(self.all_targets)} all_targets" + \
             f" {len(self.all_sources)} all_sources\n" + \
